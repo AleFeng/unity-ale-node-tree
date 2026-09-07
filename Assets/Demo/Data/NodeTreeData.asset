@@ -262,7 +262,15 @@ MonoBehaviour:
       objAddresses: []
     position: {x: 1040, y: -220}
     attributeValues: []
-    tagRules: []
+    tagRules:
+    - tagName: Unlock
+      condition:
+        groupOperator: 0
+        groups: []
+    - tagName: Finished
+      condition:
+        groupOperator: 0
+        groups: []
     childNodeIds: []
   - nodeId: "\u5F00\u59CB\u8282\u70B9_0_0_0_1"
     nodeTypeRef: "\u7ED3\u5C40"
