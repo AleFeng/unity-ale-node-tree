@@ -144,7 +144,8 @@ public sealed class MyEvaluator : IConditionEvaluator
 静态单例，以**标签制**维护节点状态，并实现 `INodeTreeStateSource` 供条件判定器读取。**不继承 MonoBehaviour、不自动落盘**——由外部游戏存档系统读写，插件只负责运行时状态与序列化。
 
 - **通用标签**：`bool HasTag(string nodeId, string tag)`、`void AddTag(string nodeId, string tag)`、`void RemoveTag(string nodeId, string tag)`、`IReadOnlyCollection<string> GetTags(string nodeId)`、`void ClearNode(string nodeId)`。
-- **整份存取 / 序列化**：`NodeTreeSaveData Get()`（返回当前存档）、`void Set(NodeTreeSaveData)`（覆盖式）、`string Save()`（序列化为 JSON）、`void Load(string json)`（从 JSON 载入）、`void Reset()`（清空所有记录，用于「开新游戏」）。实际落盘交宿主。数据结构 `NodeTreeSaveData { List<NodeTagState> nodes }`，`NodeTagState { string nodeId; List<string> tags; }`。
+- **整份存取 / 序列化**：`NodeTreeSaveData Get()`（返回当前存档）、`void Set(NodeTreeSaveData)`（覆盖式）、`string Save()`（序列化为 JSON）、`void Load(string json)`（从 JSON 载入）、`void Reset()`（清空所有记录，用于「开新游戏」）。实际落盘交宿主。数据结构 `NodeTreeSaveData { List<NodeTagState> nodes; string focusedNodeId }`，`NodeTagState { string nodeId; List<string> tags; }`。
+- **聚焦节点**（1.8.0 起）：`string FocusedNodeId { get; set; }` —— UI 打开时会自动滚到它，通常在解锁新节点时写成最新解锁的那个。随存档一起 `Get` / `Set` / `Save` / `Load` / `Reset`；与标签状态一样**全局只有一份**，不区分节点树资产。旧存档没有这个键时读作空串，表示「还没聚焦过」。UI 侧的入口见 [`UINodeTreeWindow`](#uinodetreewindow)。
 - **便捷门面**（内部自判该标签的 `ConditionExpression`，返回是否设置成功）：`bool TrySetTag(NodeTreeData config, string nodeId, string tag)`、`bool TrySetUnlock(config, nodeId)`、`bool TrySetFinished(config, nodeId)`。
 - **批量刷新**：`void RefreshAllNodeStates(NodeTreeData config)` —— 对 `autoRefresh` 标签（如 `Unlock`）按条件重算并挂上：**达成即挂、单调不摘、定点迭代**（支持链式解锁）。
   - ⚠️ **提醒**：`autoRefresh` 标签的**空条件视为通过（fail-open）**——起始 / 根节点据此自动解锁属预期；非根节点须**显式配置 `Unlock` 条件**，否则空条件恒通过会被自动挂上标签。
@@ -178,10 +179,11 @@ save.Load(json);
 - 在 `LateUpdate` 中按脏标记按需重建连线；
 - **统一管理信息弹窗**（1.6.0 起）：`infoPanelPrefab` 指定弹窗预制体，窗口自动在自己下面建 `InfoPanelLayer`（ScrollView 之外、最后一个兄弟）与对象池；悬停时定位到**节点中心 + `infoPanelOffset`**（默认 `(0, 120)`，即节点上方），并随滚动 / 缩放跟随。详见 [`UINodeInfoPanel`](#uinodeinfopanel)。
 - **运行时缩放**（1.7.0 起）：滚轮**以光标为锚点**、滑条以视口中心为锚点，缩的是 `nodeTreeRoot` 的 `localScale`。范围 `minZoom`~`maxZoom`（默认 `0.1`~`3`）、默认倍率 `defaultZoom`（`1`）、滚轮每格加减 `zoomStepPerScroll`（`0.1`，全程约 29 格）。接一根 `zoomSlider` 即可拖动缩放（窗口会强制它走归一化 `0~1` 取值，与倍率之间是**对数映射**，默认范围下 1.0x 落在 68% 处），再接一个 `zoomValueText` 就能按 `zoomValueFormat`（`"{0:0.0}x"`）显示当前倍率。滚轮输入区由窗口自动装配，见 [`UINodeTreeZoomArea`](#uinodetreezoomarea)。
+- **聚焦跳转**（1.8.0 起）：`FocusNode(nodeId)` 把目标节点滚到**视口正中**，那一侧内容不够时**贴边**（即 ScrollRect 能到的最接近的位置）。聚焦到哪个节点记在全局存档（`NodeTreeSaveDataManager.FocusedNodeId`）里，`focusOnOpen`（默认开）让 `InitTree` 与窗口被启用时自动回到那里；存档没记过则保持原位不动。位置取自**配置数据**而非节点实例，所以**目标节点不必已经 Spawn** —— 被视口裁剪掉的节点照样能滚过去，这也正是常见情形；缩放也一并算进去。Inspector 上的 `focusedNodeId` 是存档值的**镜像**（每帧同步，看到的一定是真值），Play 模式下在那里改一个 ID 等同于调用 `FocusNode`，便于调试。
 - `refreshStatesOnInit`：勾选后在 `InitTree` 时自动调用 `RefreshAllNodeStates`（按存档与条件刷新所有自动标签）。
 - `forceUnlockForTest` + `forceUnlockTags`【测试用】（1.5.2 起，原 `unlockAllForTest`）：勾选开关后，`InitTree` 给每个节点挂上 `forceUnlockTags` 里的标签，绕过解锁条件与存档状态，便于查看整棵树的完整结构。**列表留空则挂上词表（`NodeTreeData.tags`）里的全部标签**——零配置即生效，宿主改了标签名也不会让开关静默失效（节点能不能进由宿主说了算，只挂 `Unlock` 对用自定义标签判定的宿主毫无作用）。需要收窄时再逐条填写。只往内存态里加标签，不改存档文件；发布前应保持关闭。
 
-**主要 API**：`InitTree(NodeTreeData configOverride = null)`（初始化 / 重建整棵树）、`RefreshAllNodeStates()`（对当前 `config` 调 `NodeTreeSaveDataManager.RefreshAllNodeStates`）、`SelectNode(string nodeId)`、`RefreshVisibility()`（重算视口裁剪）、`MarkLineDirty()`（标记连线待重建）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（信息弹窗；悬停会自动调用，也可由外部直接调用来「钉住某几个节点的弹窗」）、`Zoom`（当前倍率）/ `SetZoom(float)`（以视口中心为锚点）/ `SetZoom(float, Vector2)`（以指定屏幕点为锚点）/ `ResetZoom()` 与事件 `ZoomChanged`（1.7.0 起）。
+**主要 API**：`InitTree(NodeTreeData configOverride = null)`（初始化 / 重建整棵树）、`RefreshAllNodeStates()`（对当前 `config` 调 `NodeTreeSaveDataManager.RefreshAllNodeStates`）、`SelectNode(string nodeId)`、`RefreshVisibility()`（重算视口裁剪）、`MarkLineDirty()`（标记连线待重建）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（信息弹窗；悬停会自动调用，也可由外部直接调用来「钉住某几个节点的弹窗」）、`Zoom`（当前倍率）/ `SetZoom(float)`（以视口中心为锚点）/ `SetZoom(float, Vector2)`（以指定屏幕点为锚点）/ `ResetZoom()` 与事件 `ZoomChanged`（1.7.0 起）、`FocusNode(string nodeId)`（记进存档并滚过去）/ `ScrollToNode(string nodeId)`（只滚不记）/ `FocusedNodeId`（只记不滚，读写全局存档）（1.8.0 起）。
 
 ### `UINodeTreeZoomArea`
 

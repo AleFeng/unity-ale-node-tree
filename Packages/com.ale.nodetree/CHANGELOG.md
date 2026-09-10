@@ -6,6 +6,37 @@
 
 > 迁移说明（2026-07-28）：插件位置由 `Assets/Plugins/Ale Node Tree` 迁移至内嵌 UPM 包 `Packages/com.ale.nodetree`；程序集 `Ale.NodeTree.Runtime` / `Ale.NodeTree.Editor`、命名空间 `Ale.NodeTree.*` 保持不变。所有资产按 GUID 引用，场景 / 预制体 / 配置资产不受影响。
 
+## [1.8.0] - 2026-09-10
+
+新增聚焦跳转：一句 `FocusNode(nodeId)` 把节点滚到视口正中，聚焦到哪个节点记在全局存档里，下次打开窗口自动回到那里。
+
+### 新增
+
+- **`UINodeTreeWindow` 的聚焦跳转**。三个公开成员，把「记录聚焦」与「滚动过去」拆成两件事：
+
+  - `void FocusNode(string nodeId)` —— **记进存档并滚过去**。解锁新节点时调这个就对了：既定下「下次打开回到哪」，又让玩家当场看到新解锁的节点。
+  - `void ScrollToNode(string nodeId)` —— **只滚不记**，临时看一眼别处时用它。
+  - `string FocusedNodeId { get; set; }` —— **只记不滚**。赋值不要求窗口开着、树初始化过，别的系统随手记一笔即可；读写的是全局存档（等价于 `NodeTreeSaveDataManager.FocusedNodeId`），与窗口实例无关。
+
+  节点被滚到**视口正中**，那一侧内容不够时**贴边**，即 ScrollRect 能到的最接近的位置。位置取自**配置数据**而非节点实例，因此**目标节点不必已经 Spawn** —— 被视口裁剪掉的节点照样能滚过去，这也正是常见情形。缩放一并算进去：坐标经节点容器的变换链换算，而容器的 `localScale` 就是当前倍率。
+
+- **`NodeTreeSaveDataManager.FocusedNodeId`**：当前聚焦的节点 ID，随存档一起 `Get` / `Set` / `Save` / `Load` / `Reset`。与标签状态一样**全局只有一份**，不区分节点树资产。
+
+- **`UINodeTreeWindow.focusOnOpen`**（默认开）：`InitTree` 时与窗口被启用时，自动滚到存档里记着的聚焦节点。存档没记过就保持原位不动，不会平白把视口拽走。
+
+- **`UINodeTreeWindow.focusedNodeId`（Inspector 调试字段）**：存档值的**镜像**，运行时每帧同步，所以面板上看到的一定是真值 —— 别的系统绕过窗口直接改存档也能看见。Play 模式下在这里改一个 ID 等同于调用 `FocusNode`；非 Play 模式下改它不做任何事。
+
+### 说明
+
+- **滚动统一推迟到 `LateUpdate`**，公开方法只排队。`InitTree` / 启用时 ScrollRect 的布局尚未重建，当场算边界会算在旧尺寸上；顺带让同一帧内的多次请求（`Awake→InitTree` 与 `OnEnable` 各来一次）自然并成一次。
+
+- **贴边照抄 `ScrollRect.InternalCalculateOffset` 的规则**，而不是另拍一套：落点必须是 ScrollRect 自己也认可的位置，否则 Elastic 模式下会在当帧被弹回来。ScrollRect 上**没勾的轴一律不动** —— 它不在那个轴上夹取，滚过去就再也回不来了。
+
+### 兼容性
+
+- **旧存档 JSON 没有 `focusedNodeId` 键**，读进来是空串，不影响加载，表现为「还没聚焦过」。
+- **预制体与场景不需要改动**：两个新序列化字段在旧 YAML 里没有对应键，反序列化时走字段初始值（`focusOnOpen = true`、ID 为空）。
+
 ## [1.7.3] - 2026-09-10
 
 信息弹窗的偏移现在跟着缩放走。

@@ -71,8 +71,8 @@ Many games need a "nodes + connections + unlock conditions" tree — skill trees
 | **Config** | Node-tree config asset | `NodeTreeData` |
 | **Data** | Node / type / line / tag / tag rule | `NodeData`, `NodeTypeData`, `LineTypeData`, `NodeTagData`, `NodeTagRule` |
 | **Conditions & state** | Condition evaluation & extension | `ConditionExpression` (Toolkit), `INodeTreeStateSource`, `NodeFinishedEvaluator` / `NodeUnlockedEvaluator` / `NodeHasTagEvaluator` |
-| **Save** | Per-node tag state | `NodeTreeSaveDataManager` |
-| **Runtime UI** | Node-tree presentation, hover highlight, info popups & infinite scrolling background | `UINodeTreeWindow`, `UINodeBase`, `UINodeInfoPanel`, `UIScrollingBackground`, `NodeLineBuilder` |
+| **Save** | Per-node tag state & focused node | `NodeTreeSaveDataManager` |
+| **Runtime UI** | Node-tree presentation, hover highlight, info popups, focus jump & infinite scrolling background | `UINodeTreeWindow`, `UINodeBase`, `UINodeInfoPanel`, `UIScrollingBackground`, `NodeLineBuilder` |
 | **Editor** | Visual editing, multi-selection & batch editing | `NodeTreeEditorWindow`, `NodeDrawer`, `NodeTreeCanvasState`, `NodeTreeDataEditor` |
 
 > See the [documentation](#-documentation) for each module's fields, API, and usage.
