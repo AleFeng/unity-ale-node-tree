@@ -1143,7 +1143,7 @@ MonoBehaviour:
   forceUnlockForTest: 0
   forceUnlockTags: []
   infoPanelPrefab: {fileID: 3733685018742849909, guid: dd6d1027002a90e498235d84823dd915, type: 3}
-  infoPanelOffset: {x: 0, y: 120}
+  infoPanelOffset: {x: 0, y: 80}
   infoPanelLayer: {fileID: 0}
   infoPanelPreload: 2
   zoomEnabled: 1
@@ -1156,6 +1156,8 @@ MonoBehaviour:
   zoomValueText: {fileID: 1618850666346506384}
   zoomValueFormat: '{0:0.0}x'
   resetZoomOnInit: 1
+  focusOnOpen: 1
+  focusedNodeId: 
   uiCamera: {fileID: 0}
   cullPadding: 100
 --- !u!1 &7320434735490733213
