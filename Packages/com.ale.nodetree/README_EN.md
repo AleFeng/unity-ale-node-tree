@@ -248,11 +248,19 @@ The info-popup component (`MonoBehaviour` + `IPoolable`, since 1.6.0). Attach it
 
 **Popup prefab setup**:
 
-- Set the root `RectTransform`'s anchors to **(0.5, 0.5)** — paired with the layer's centred `pivot`, the window can position it by writing `localPosition` alone.
+- Set the root `RectTransform`'s anchors to **(0.5, 0.5)** (any **non-stretch** value works; paired with the layer's centred `pivot`, the window can position it by writing `localPosition` alone).
+- **The pivot decides which part of the popup lands on the computed point — put it on the edge that faces the node**: bottom-centre **`(0.5, 0)`** for a popup above the node, `(0.5, 1)` below, `(0, 0.5)` to the right.
+
+  The window writes `localPosition`, and a RectTransform's `localPosition` positions its **pivot** — so "node centre + `infoPanelOffset` × zoom" is where the pivot ends up.
+
+  Why the default centre `(0.5, 0.5)` is wrong here: the popup's **size does not scale with zoom** (see the next bullet), so a centred pivot leaves a **fixed** half-height sticking out from the anchor towards the node — while the anchor-to-node distance shrinks with zoom. At low zoom that half-height inevitably covers the node. With an edge pivot, `infoPanelOffset.y` means "distance from the node centre to the popup's **bottom edge**", which scales with zoom in lockstep with the node's half-height; their ratio is constant, so "does it cover the node" has the same answer at every zoom level.
+
+  > The demo's `UINodeInfoPanel.prefab` still uses `(0.5, 0.5)`. Changing the pivot shifts the popup up by half its height at 1x and calls for re-tuning `infoPanelOffset`, so that choice is left to you.
 - **Do not enable `blocksRaycasts`** — the component force-clears it in `Awake`. The popup and the node live in separate subtrees, so the moment the popup covers the cursor you get `PointerExit` → hide → cursor back on the node → `PointerEnter` → show: a visible flicker loop.
 - The window creates the layer under its own `RectTransform` (last sibling). It **must sit outside the ScrollView's `Viewport`**, otherwise the `Mask` clips it and you are back to "covered by another node". Use `infoPanelLayer` to point somewhere else.
 - **The offset lives on the window**: a popup lands at the node centre plus `UINodeTreeWindow.infoPanelOffset` (default `(0, 120)`, i.e. above the node). `NodeData.position` already *is* the node centre, so no size-based adjustment is needed.
-- Popups **do not scale with the canvas**: the offset is applied in layer space, so zooming the node-tree canvas leaves popup size and offset untouched. This is deliberate — a popup is meant to be read, not shrunk out of legibility.
+- **The offset scales with zoom** (since 1.7.3): `infoPanelOffset` is the value **at 100% zoom**. It is added in node-container space before being converted to layer space, and the container's `localScale` *is* the current zoom — so zooming out pulls popups in towards their (now smaller) nodes instead of leaving them stranded far away.
+- Popup **size** still does not scale: the popup lives on the layer, which sits outside the zoom chain. This is deliberate — a popup is meant to be read, not shrunk out of legibility.
 
 **No description, no popup**: before taking an instance from the pool the window resolves the node's `nodeDesc` (`ResolveText()`); when it is empty or pure whitespace nothing is shown and no instance is created — an empty padded box carries no information and covers the nodes underneath. ⚠ The check looks at **`nodeDesc` only**: if your popup's copy comes from somewhere else (e.g. a `LocalizeStringEvent` with fixed text, as in the demo), the node still needs a `nodeDesc` or it will never pop.
 

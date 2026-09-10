@@ -631,7 +631,11 @@ namespace Ale.NodeTree.Runtime
 
         [Tooltip("弹窗相对【节点中心】的偏移（节点树容器单位，Y 轴向上）。\n" +
                  "默认 (0, 120)：节点默认尺寸 100×100，即悬于节点上边缘之上 70，弹窗在节点上方。\n" +
-                 "偏移施加在弹窗层空间，故缩放节点树画布时它保持不变。")]
+                 "填的是【缩放 100% 时】的值：偏移随缩放同比缩放，缩小视口时弹窗会跟着靠近变小的节点。\n" +
+                 "弹窗【自身尺寸】不受缩放影响 —— 它挂在不参与缩放的弹窗层上。\n\n" +
+                 "⚠ 这个点落在弹窗【自身的 Pivot】上。因为弹窗尺寸不缩放，Pivot 取中心时，" +
+                 "那固定的半个高度会在低倍率下盖住节点；请把 Pivot 放在【朝向节点的那条边】上" +
+                 "（弹窗在节点上方 → 底边中心 (0.5, 0)）。")]
         [SerializeField] private Vector2 infoPanelOffset = new Vector2(0f, 120f);
 
         [Tooltip("弹窗所在的层。留空则在本窗口下自动创建 InfoPanelLayer（最后一个兄弟，压在 ScrollView 之上）。\n" +
@@ -852,9 +856,25 @@ namespace Ale.NodeTree.Runtime
         /// <para>换算走「节点容器局部 → 世界 → 弹窗层局部」：两个 Transform 同处一个 Canvas，
         /// 因此<b>无需相机、无需屏幕坐标往返</b>，对 Overlay / Camera / World 三种 RenderMode 一律成立。</para>
         ///
-        /// <para>偏移施加在<b>弹窗层</b>空间而非节点容器空间，故缩放画布（<c>localScale</c>）时
-        /// 弹窗自身尺寸与偏移保持不变 —— 这是有意为之：弹窗是给人读的，不该跟着缩小到看不清。</para>
+        /// <para><b>偏移在节点容器空间叠加</b>（而非换算完之后再加到弹窗层空间），于是它<b>随缩放同比缩放</b> ——
+        /// 容器的 <c>localScale</c> 就是当前倍率（见 <see cref="ApplyZoom"/>），换算链天然把倍率算了进去，
+        /// 不必显式乘 <see cref="Zoom"/>。<c>infoPanelOffset</c> 配的因此是「缩放 100% 时」的向量。</para>
+        ///
+        /// <para>缩小视口时节点也在变小，固定偏移会让弹窗飘在远处、和它指向的节点对不上，
+        /// 所以偏移必须跟着缩。但弹窗<b>自身尺寸</b>仍不缩 —— 它挂在弹窗层上，而弹窗层不在缩放链里。
+        /// 这是有意为之：弹窗是给人读的，不该跟着缩到看不清。</para>
+        ///
         /// <para>节点坐标（<c>NodeData.position</c>）本身就是节点<b>中心</b>，故无需再按节点尺寸折算。</para>
+        ///
+        /// <para><b>算出来的这个点落在弹窗自身的 Pivot 上</b> —— 本方法写的是 <c>localPosition</c>，
+        /// 而 RectTransform 的 <c>localPosition</c> 定位的就是它的轴心。于是 Pivot 选在哪，
+        /// 直接决定了弹窗的哪个部位对准这个点。</para>
+        ///
+        /// <para><b>Pivot 应取「朝向节点的那条边」</b>（弹窗在节点上方 → 底边中心 <c>(0.5, 0)</c>）：
+        /// 弹窗尺寸不随缩放变化，若 Pivot 取中心，就有<b>固定的</b>半个高度从锚点往节点方向伸出去 ——
+        /// 而锚点到节点的距离是随缩放缩小的，低倍率下那半个高度必然盖住节点。
+        /// 取边界 Pivot 后，<c>infoPanelOffset.y</c> 的含义变成「节点中心到弹窗下边缘的距离」，
+        /// 它与节点半高<b>同步按缩放缩放</b>，两者比例恒定，于是「会不会遮住节点」在任何倍率下结论一致。</para>
         /// </summary>
         private void PositionInfoPanel(UINodeInfoPanel panel)
         {
@@ -863,13 +883,11 @@ namespace Ale.NodeTree.Runtime
             var node = panel.BoundNode;
             if (node == null) return;
 
-            Vector3 local = new Vector3(node.position.x + _nodePositionOffset.x,
-                                        node.position.y + _nodePositionOffset.y, 0f);
-            Vector3 world      = _nodeContainer.TransformPoint(local);
-            Vector3 layerLocal = _infoPanelLayer.InverseTransformPoint(world);
+            Vector3 local = new Vector3(node.position.x + _nodePositionOffset.x + infoPanelOffset.x,
+                                        node.position.y + _nodePositionOffset.y + infoPanelOffset.y, 0f);
+            Vector3 world = _nodeContainer.TransformPoint(local);
 
-            panel.Rect.localPosition = new Vector3(layerLocal.x + infoPanelOffset.x,
-                                                   layerLocal.y + infoPanelOffset.y, 0f);
+            panel.Rect.localPosition = _infoPanelLayer.InverseTransformPoint(world);
         }
 
         /// <summary>

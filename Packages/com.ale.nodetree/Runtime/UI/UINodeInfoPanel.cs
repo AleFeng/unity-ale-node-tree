@@ -13,6 +13,12 @@ namespace Ale.NodeTree.Runtime
     /// （<see cref="IsRecyclable"/>）。<b>定位完全不在本类</b>：弹窗摆在哪由窗口决定 ——
     /// 只有窗口知道节点在画布上的坐标，偏移量也配在窗口的 <c>infoPanelOffset</c> 上。</para>
     ///
+    /// <para><b>但有一件定位相关的事在预制体上：Pivot。</b> 窗口写的是本物体的 <c>localPosition</c>，
+    /// 它定位的就是<b>轴心</b>，所以「节点中心 + 偏移」这个点落在 Pivot 上。而弹窗尺寸<b>不随缩放变化</b>
+    /// （为了文字始终可读），Pivot 取中心时那固定的半个高度会在低倍率下盖住节点 ——
+    /// 请把 Pivot 放在<b>朝向节点的那条边</b>上（弹窗在节点上方 → 底边中心 <c>(0.5, 0)</c>）。
+    /// anchor 与 pivot 是两回事：anchor 保持<b>非拉伸</b>即可（Demo 用 <c>(0.5, 0.5)</c>），要调的是 pivot。</para>
+    ///
     /// <para><b>为什么弹窗要从节点里搬出来</b>：作为节点的子物体时，弹窗的渲染顺序跟着节点在
     /// NodeContainer 里的兄弟顺序走，而节点是按视口裁剪动态 Spawn 的、顺序不可控 ——
     /// 后 Spawn 的节点会盖住先 Spawn 节点的弹窗；且弹窗会被 Viewport 的 Mask 裁掉，

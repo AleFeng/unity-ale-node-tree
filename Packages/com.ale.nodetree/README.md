@@ -245,11 +245,19 @@ protected override void OnHighlightBegin(bool instant)
 
 **弹窗预制体配置**：
 
-- 根 `RectTransform` 的 anchor 取 **(0.5, 0.5)**（与弹窗层的 `pivot` 居中配合，窗口写 `localPosition` 即可定位）。
+- 根 `RectTransform` 的 anchor 取 **(0.5, 0.5)**（**非拉伸**即可；与弹窗层的居中 `pivot` 配合，窗口写 `localPosition` 即可定位）。
+- **Pivot 决定弹窗的哪个部位对准计算出来的点，建议取「朝向节点的那条边」** —— 弹窗在节点上方就用**底边中心 `(0.5, 0)`**，在下方用 `(0.5, 1)`，在右侧用 `(0, 0.5)`。
+
+  窗口写的是 `localPosition`，而 RectTransform 的 `localPosition` 定位的就是它的**轴心**，所以「节点中心 + `infoPanelOffset` × 缩放」这个点落在 Pivot 上。
+
+  之所以不能用默认的中心 `(0.5, 0.5)`：弹窗**尺寸不随缩放变化**（见下条），Pivot 取中心时就有**固定的**半个高度从锚点往节点方向伸出去 —— 而锚点到节点的距离是随缩放缩小的，低倍率下那半个高度必然盖住节点。取边界 Pivot 后，`infoPanelOffset.y` 的含义变成「节点中心到弹窗**下边缘**的距离」，它与节点半高同步按缩放缩放，两者比例恒定，于是「会不会遮住节点」在任何倍率下结论一致。
+
+  > Demo 的 `UINodeInfoPanel.prefab` 目前仍是 `(0.5, 0.5)`。换 Pivot 会让弹窗在 1 倍下上移半个高度，`infoPanelOffset` 需要相应重调，故未替使用者决定。
 - **不必也不要开 `blocksRaycasts`**：组件在 `Awake` 里会强制关掉它。弹窗与节点分属两棵子树，一旦挡住光标就会 `PointerExit` → 隐藏 → 光标回到节点 → `PointerEnter` → 显示，形成肉眼可见的闪烁死循环。
 - 弹窗层由窗口自动创建在其 `RectTransform` 下（最后一个兄弟），**必须在 ScrollView 的 `Viewport` 之外** —— 否则会被其 `Mask` 裁剪，且回到「被别的节点盖住」的老问题。需要放在别处时用 `infoPanelLayer` 指定。
 - **位置配在窗口上**：弹窗落点 = 节点中心 + `UINodeTreeWindow.infoPanelOffset`（默认 `(0, 120)`，即节点上方）。`NodeData.position` 本就是节点中心，无需按节点尺寸折算。
-- 弹窗**不随画布缩放**：偏移施加在弹窗层空间，缩放节点树画布时弹窗的尺寸与偏移保持不变。这是有意为之 —— 弹窗是给人读的，不该跟着缩到看不清。
+- **偏移随缩放同比缩放**（1.7.3 起）：`infoPanelOffset` 填的是**缩放 100% 时**的值。偏移在节点容器空间叠加后再换算到弹窗层，而容器的 `localScale` 就是当前倍率，因此缩小视口时弹窗会跟着靠近变小的节点，不会飘在远处对不上。
+- 弹窗**自身尺寸不随缩放变化**：它挂在弹窗层上，而弹窗层不在缩放链里。这是有意为之 —— 弹窗是给人读的，不该跟着缩到看不清。
 
 **描述为空即不弹**：窗口在取用池实例**之前**会先解析节点的 `nodeDesc`（`ResolveText()`），为空或纯空白就直接不弹、连实例都不建 —— 空框既给不出信息又挡视线。⚠ 判据**只看 `nodeDesc`**：弹窗文案若不由它驱动（例如像 Demo 那样挂 `LocalizeStringEvent` 显示固定文本），节点的 `nodeDesc` 仍需填写，否则一律不弹。
 

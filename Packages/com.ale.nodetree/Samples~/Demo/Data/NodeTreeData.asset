@@ -24,7 +24,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9"
       - 
       - 
       objRefs: []
@@ -37,7 +37,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -68,7 +68,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9_0"
       - 
       - 
       objRefs: []
@@ -81,7 +81,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -111,7 +111,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9_1"
       - 
       - 
       objRefs: []
@@ -124,7 +124,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -154,7 +154,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9_0_0"
       - 
       - 
       objRefs: []
@@ -167,7 +167,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -197,7 +197,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9_0_0_0"
       - 
       - 
       objRefs: []
@@ -210,7 +210,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -228,9 +228,9 @@ MonoBehaviour:
         groupOperator: 0
         groups: []
     childNodeIds:
-    - "\u5F00\u59CB\u8282\u70B9_0_0_0_0"
-    - "\u5F00\u59CB\u8282\u70B9_0_0_0_1"
-  - nodeId: "\u5F00\u59CB\u8282\u70B9_0_0_0_0"
+    - "\u7ED3\u5C40\u8282\u70B9_0_2"
+    - "\u7ED3\u5C40\u8282\u70B9_0_1"
+  - nodeId: "\u7ED3\u5C40\u8282\u70B9_0_2"
     nodeTypeRef: "\u7ED3\u5C40"
     comment: 
     uiIcon: {fileID: 0}
@@ -241,7 +241,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u7ED3\u5C40\u8282\u70B9_0_1"
       - 
       - 
       objRefs: []
@@ -254,7 +254,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u7ED3\u5C40\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -262,9 +262,17 @@ MonoBehaviour:
       objAddresses: []
     position: {x: 1040, y: -220}
     attributeValues: []
-    tagRules: []
+    tagRules:
+    - tagName: Unlock
+      condition:
+        groupOperator: 0
+        groups: []
+    - tagName: Finished
+      condition:
+        groupOperator: 0
+        groups: []
     childNodeIds: []
-  - nodeId: "\u5F00\u59CB\u8282\u70B9_0_0_0_1"
+  - nodeId: "\u7ED3\u5C40\u8282\u70B9_0_1"
     nodeTypeRef: "\u7ED3\u5C40"
     comment: 
     uiIcon: {fileID: 0}
@@ -275,7 +283,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u7ED3\u5C40\u8282\u70B9_0_1"
       - 
       - 
       objRefs: []
@@ -288,7 +296,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u7ED3\u5C40\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -317,7 +325,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u5F00\u59CB\u8282\u70B9_1_0"
       - 
       - 
       objRefs: []
@@ -330,7 +338,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u5F00\u59CB\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -348,10 +356,10 @@ MonoBehaviour:
         groupOperator: 0
         groups: []
     childNodeIds:
-    - "\u5F00\u59CB\u8282\u70B9_1_0_0"
-    - "\u5F00\u59CB\u8282\u70B9_1_0_1"
+    - "\u7ED3\u5C40\u8282\u70B9_1_2"
+    - "\u7ED3\u5C40\u8282\u70B9_1_1"
     - "\u5F00\u59CB\u8282\u70B9_0_0_0"
-  - nodeId: "\u5F00\u59CB\u8282\u70B9_1_0_0"
+  - nodeId: "\u7ED3\u5C40\u8282\u70B9_1_2"
     nodeTypeRef: "\u7ED3\u5C40"
     comment: 
     uiIcon: {fileID: 0}
@@ -362,7 +370,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u7ED3\u5C40\u8282\u70B9_1_2"
       - 
       - 
       objRefs: []
@@ -375,7 +383,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u7ED3\u5C40\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
@@ -393,7 +401,7 @@ MonoBehaviour:
         groupOperator: 0
         groups: []
     childNodeIds: []
-  - nodeId: "\u5F00\u59CB\u8282\u70B9_1_0_1"
+  - nodeId: "\u7ED3\u5C40\u8282\u70B9_1_1"
     nodeTypeRef: "\u7ED3\u5C40"
     comment: 
     uiIcon: {fileID: 0}
@@ -404,7 +412,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u7ED3\u5C40\u8282\u70B9_1_1"
       - 
       - 
       objRefs: []
@@ -417,7 +425,7 @@ MonoBehaviour:
       ints: 
       floats: []
       strings:
-      - 
+      - "\u8FD9\u662F\u4E00\u4E2A\u7ED3\u5C40\u8282\u70B9\uFF0C\u5728\u8FD9\u91CC\u586B\u5199\u8282\u70B9\u7684\u63CF\u8FF0\u3002"
       - 
       - 
       objRefs: []
