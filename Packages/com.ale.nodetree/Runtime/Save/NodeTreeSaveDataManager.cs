@@ -10,6 +10,8 @@ namespace Ale.NodeTree.Runtime
     /// 以「标签（Tag）」承载每个节点的运行时状态（解锁 / 完成 / 自定义），不写死 bool 便于扩展；
     /// 不继承 MonoBehaviour、不自动落盘。宿主游戏存档系统通过 Get/Set 读写整份数据，
     /// 或用 Save/Load 进行 JSON 序列化；实际持久化（磁盘 / PlayerPrefs）由宿主负责。
+    /// <para>除各节点的标签外，还存一个<b>当前聚焦的节点</b>（<see cref="FocusedNodeId"/>），
+    /// 供 UI 打开时定位到那里。</para>
     /// <para>实现 <see cref="INodeTreeStateSource"/>，供条件系统（<c>NodeTree.NodeFinished</c> /
     /// <c>NodeTree.NodeUnlocked</c> 等判定器）读取节点标签。</para>
     /// <para>解锁条件要问本包之外的系统时，把宿主的服务上下文赋给
@@ -45,6 +47,7 @@ namespace Ale.NodeTree.Runtime
         public class NodeTreeSaveData
         {
             public List<NodeTagState> nodes = new List<NodeTagState>(); // 各节点的标签状态
+            public string focusedNodeId = string.Empty;                 // 当前聚焦的节点ID（UI打开时回到这里）
         }
 
         private NodeTreeSaveData _data = new NodeTreeSaveData(); // 当前运行时存档数据
@@ -80,6 +83,24 @@ namespace Ale.NodeTree.Runtime
                 _externalServices = value;
                 _context = null;   // 上下文是懒建缓存，换了服务必须丢弃重建，否则新注入静默不生效
             }
+        }
+
+        // ── 聚焦节点 ────────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// 当前<b>聚焦</b>的节点 ID：UI 打开时会自动滚到它，通常由业务在解锁新节点时写成最新解锁的那个。
+        /// 随存档一起 Get / Set / Save / Load；为空表示还没聚焦过（UI 保持原位不动）。
+        ///
+        /// <para>本类是全局单例，这个值也就只有<b>全局一份</b> —— 与标签状态一样不区分节点树资产。</para>
+        ///
+        /// <para>UI 侧的入口是 <c>UINodeTreeWindow.FocusedNodeId</c> 与 <c>FocusNode(nodeId)</c>：
+        /// 前者与本属性等价（只记录），后者连带把视口滚过去。窗口开着的时候直接写本属性也没问题，
+        /// 窗口每帧都会把它同步到 Inspector 上的镜像字段，只是不会自己滚过去。</para>
+        /// </summary>
+        public string FocusedNodeId
+        {
+            get => _data.focusedNodeId;
+            set => _data.focusedNodeId = value ?? string.Empty;
         }
 
         // ── 通用标签查询 / 修改 ──────────────────────────────────────────────────
@@ -130,7 +151,7 @@ namespace Ale.NodeTree.Runtime
         /// <summary>返回当前存档数据的深拷贝，供宿主读取并持久化。修改副本不影响内部状态。</summary>
         public NodeTreeSaveData Get()
         {
-            var copy = new NodeTreeSaveData();
+            var copy = new NodeTreeSaveData { focusedNodeId = _data.focusedNodeId };
             foreach (var n in _data.nodes)
             {
                 if (n == null || string.IsNullOrEmpty(n.nodeId)) continue;
@@ -145,7 +166,7 @@ namespace Ale.NodeTree.Runtime
         public void Set(NodeTreeSaveData data)
         {
             if (data == null) return;
-            _data = new NodeTreeSaveData();
+            _data = new NodeTreeSaveData { focusedNodeId = data.focusedNodeId ?? string.Empty };
             if (data.nodes != null)
             {
                 foreach (var n in data.nodes)

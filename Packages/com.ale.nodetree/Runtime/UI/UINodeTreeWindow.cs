@@ -20,6 +20,8 @@ namespace Ale.NodeTree.Runtime
     ///  - 在 LateUpdate 中按脏标记按需重建连线 Mesh；
     ///  - 运行时缩放（1.7.0 起）：滚轮以光标为锚点、滑条以视口中心为锚点，
     ///    缩的是 nodeTreeRoot 的 localScale（见 ApplyZoom 的方法注释）。
+    ///  - 聚焦跳转（1.8.0 起）：FocusNode(nodeId) 把节点滚到视口正中、够不到则贴边；
+    ///    聚焦到哪个节点记在全局存档里，打开窗口时自动回到那里（见 #region 聚焦）。
     /// </summary>
     public class UINodeTreeWindow : MonoBehaviour
     {
@@ -77,6 +79,9 @@ namespace Ale.NodeTree.Runtime
 
         private void LateUpdate()
         {
+            // 聚焦排在最前：它会挪动内容，下面的视口裁剪与弹窗定位同一帧就能看到新位置。
+            UpdateFocus();
+
             if (_lineMeshDirty)
             {
                 RebuildAllLineMeshes();
@@ -105,6 +110,16 @@ namespace Ale.NodeTree.Runtime
             // 弹窗跟随节点移动（ScrollRect 滚动 / 画布缩放），并回收淡出完毕的实例。
             // 只遍历当前激活的极少数弹窗，静止时开销可忽略。
             UpdateInfoPanels();
+        }
+
+        /// <summary>
+        /// 本窗口被启用（面板从隐藏切到显示）时，回到存档里记着的聚焦节点。
+        /// <para>首次激活时 Awake→InitTree 也会请求一次；请求只是排队、真正的滚动统一在 LateUpdate 里做，
+        /// 同一帧内的两次请求自然合并成一次。</para>
+        /// </summary>
+        private void OnEnable()
+        {
+            if (focusOnOpen) ScrollToNode(FocusedNodeId);
         }
 
         /// <summary>
@@ -211,6 +226,10 @@ namespace Ale.NodeTree.Runtime
             // 打开时刷新所有节点的自动状态标签（最简单直接的刷新方式）
             if (refreshStatesOnInit)
                 NodeTreeSaveDataManager.Instance.RefreshAllNodeStates(config);
+
+            // 回到存档里记着的聚焦节点。这里只排队：此刻 ScrollRect 的布局尚未重建，
+            // 当场算边界会算在旧尺寸上，真正的滚动交给 LateUpdate。
+            if (focusOnOpen) ScrollToNode(FocusedNodeId);
         }
 
         /// <summary>
@@ -1368,12 +1387,24 @@ namespace Ale.NodeTree.Runtime
         private float SliderToZoom(float sliderValue)
             => minZoom * Mathf.Pow(maxZoom / minZoom, Mathf.Clamp01(sliderValue));
 
-        /// <summary>视口中心的世界坐标。没有 ScrollRect 时回落 nodeTreeRoot 的父级，再回落它自己。</summary>
+        /// <summary>
+        /// 视口矩形：ScrollRect 的 Viewport（没指定则是 ScrollRect 自己，与它内部的 viewRect 同源），
+        /// 没有 ScrollRect 时回落 nodeTreeRoot 的父级，再回落它自己。
+        /// <para>缩放锚点与聚焦夹取都以它为准，故抽成一处。</para>
+        /// </summary>
+        private RectTransform ViewportRect()
+        {
+            if (_scrollRect)
+                return _scrollRect.viewport ? _scrollRect.viewport : _scrollRect.transform as RectTransform;
+
+            RectTransform area = nodeTreeRoot ? nodeTreeRoot.parent as RectTransform : null;
+            return area ? area : nodeTreeRoot;
+        }
+
+        /// <summary>视口中心的世界坐标（缩放锚点）。</summary>
         private Vector3 ViewportCenterWorld()
         {
-            RectTransform area = _scrollRect ? _scrollRect.viewport : null;
-            if (!area && nodeTreeRoot) area = nodeTreeRoot.parent as RectTransform;
-            if (!area) area = nodeTreeRoot;
+            var area = ViewportRect();
             return area ? area.TransformPoint(area.rect.center) : Vector3.zero;
         }
 
@@ -1396,8 +1427,9 @@ namespace Ale.NodeTree.Runtime
         }
 
         /// <summary>
-        /// 夹住缩放参数，防止在 Inspector 里填出会让对数映射炸掉的值（minZoom ≤ 0 会除出 NaN）。
-        /// 本类目前只有这一组参数需要校验，故直接放在本 region 内。
+        /// 夹住缩放参数，防止在 Inspector 里填出会让对数映射炸掉的值（minZoom ≤ 0 会除出 NaN）；
+        /// 顺带接住「在 Inspector 里手改聚焦节点 ID」这条调试路径。
+        /// 一个类只能有一个 OnValidate，别的 region 要用也只能挂在这里。
         /// </summary>
         private void OnValidate()
         {
@@ -1405,9 +1437,240 @@ namespace Ale.NodeTree.Runtime
             maxZoom           = Mathf.Max(minZoom * 1.01f, maxZoom);
             defaultZoom       = Mathf.Clamp(defaultZoom, minZoom, maxZoom);
             zoomStepPerScroll = Mathf.Max(0.001f, zoomStepPerScroll);
+
+            SyncFocusFromInspector();
         }
         #endregion
         
+        #region 聚焦
+        [Header("聚焦")]
+        [Tooltip("打开时（InitTree、或本窗口被启用）自动滚动到存档里记着的聚焦节点。\n" +
+                 "关掉则只有业务显式调用 FocusNode / ScrollToNode 时才滚。")]
+        [SerializeField] private bool focusOnOpen = true;
+
+        [Tooltip("【调试用】当前聚焦的节点 ID。这里是【存档值的镜像】——\n" +
+                 "真值存在 NodeTreeSaveDataManager 里，运行时每帧同步过来，看到的一定是真值。\n\n" +
+                 "Play 模式下在这里改一个 ID，等同于调用 FocusNode(该 ID)：写进存档并立刻滚过去。\n" +
+                 "非 Play 模式下改它不做任何事（那时既没有运行时存档，也没有要滚的树）。")]
+        [SerializeField] private string focusedNodeId;
+
+        // 待处理的聚焦请求。请求只在这里排队，真正的滚动统一在 LateUpdate 里做，理由有三：
+        //  ① InitTree / OnEnable 时 ScrollRect 的布局尚未重建，当场滚会算在旧尺寸上；
+        //  ② OnValidate 里不能写 Transform（Unity 会告警 SendMessage 不能在 OnValidate 中调用）；
+        //  ③ 同一帧内的多次请求（Awake→InitTree 与 OnEnable 各来一次）自动并成一次。
+        private string _pendingFocusNodeId;
+        private bool   _hasPendingFocus;
+
+        // 镜像是否已从存档同步过一次。在此之前 OnValidate 不能把 focusedNodeId 当成一次手改：
+        // 场景里序列化着的那个值可能是上次调试留下的，会反过来盖掉宿主刚加载进来的存档。
+        private bool _focusMirrorReady;
+
+        // 求内容包围盒时复用的角点缓冲（同 ScrollRect 的 m_Corners，避免每次分配）
+        private readonly Vector3[] _focusCorners = new Vector3[4];
+
+        /// <summary>
+        /// 当前聚焦的节点 ID。真值存在<b>全局存档</b>（<see cref="NodeTreeSaveDataManager.FocusedNodeId"/>）里、
+        /// 随宿主的存档一起持久化；窗口自己不另存一份，多个窗口实例读到的是同一个值。
+        ///
+        /// <para>赋值<b>只记录、不滚动</b>：业务解锁新节点时随手记下最新解锁的那个即可，
+        /// 不必关心此刻窗口开没开、树初始化没有 —— 下次打开窗口会自动滚过去（见 <c>focusOnOpen</c>）。
+        /// 要当场滚过去请用 <see cref="FocusNode"/>。</para>
+        /// </summary>
+        public string FocusedNodeId
+        {
+            get => NodeTreeSaveDataManager.Instance.FocusedNodeId;
+            set
+            {
+                NodeTreeSaveDataManager.Instance.FocusedNodeId = value;
+                focusedNodeId = value; // Inspector 镜像跟着走，不必等到下一帧
+            }
+        }
+
+        /// <summary>
+        /// 聚焦到指定节点：<b>记进存档</b>（<see cref="FocusedNodeId"/>）<b>并滚动过去</b>。
+        /// 解锁新节点时调这个就对了 —— 既定下「下次打开回到哪」，又让玩家当场看到新解锁的节点。
+        /// </summary>
+        /// <param name="nodeId">目标节点 ID。传空则只清掉聚焦记录，不滚动。</param>
+        public void FocusNode(string nodeId)
+        {
+            FocusedNodeId = nodeId;
+            ScrollToNode(nodeId);
+        }
+
+        /// <summary>
+        /// 滚动到指定节点，<b>不</b>改动存档里的聚焦记录（临时看一眼别处时用它）。
+        /// 节点被滚到视口正中；那一侧的内容不够时贴边，即 ScrollRect 能到的最接近的位置。
+        ///
+        /// <para>本方法只<b>排队</b>，真正的滚动发生在本帧的 <c>LateUpdate</c>：
+        /// 那时 ScrollRect 的布局已经重建，算出来的边界才是对的。同一帧内多次调用只有最后一次生效。</para>
+        ///
+        /// <para>目标节点<b>不必</b>已经 Spawn 出来 —— 位置直接取自配置数据，
+        /// 被视口裁剪掉（还没实例化）的节点照样能滚过去，这也正是常见情形。</para>
+        /// </summary>
+        /// <param name="nodeId">目标节点 ID。为空则什么都不做。</param>
+        public void ScrollToNode(string nodeId)
+        {
+            _pendingFocusNodeId = nodeId;
+            _hasPendingFocus    = true;
+        }
+
+        /// <summary>
+        /// 每帧维护聚焦相关状态：同步 Inspector 镜像 + 落地待处理的聚焦请求。
+        /// 由 <c>LateUpdate</c> <b>最先</b>调用 —— 滚动会挪动内容，排在视口裁剪与弹窗定位之前，
+        /// 那两件事同一帧就能看到新位置。
+        /// </summary>
+        private void UpdateFocus()
+        {
+            // 存档值可能被别的系统绕过本窗口直接改（NodeTreeSaveDataManager 是全局单例），
+            // 每帧同步一次，Inspector 里看到的才一定是真值。
+            focusedNodeId     = NodeTreeSaveDataManager.Instance.FocusedNodeId;
+            _focusMirrorReady = true;
+
+            if (!_hasPendingFocus) return;
+            _hasPendingFocus    = false;
+            string nodeId       = _pendingFocusNodeId;
+            _pendingFocusNodeId = null;
+
+            // 没记过聚焦节点（新档 / 宿主还没设过）就保持原样，别平白把视口拽走
+            if (!string.IsNullOrEmpty(nodeId)) ScrollNodeIntoView(nodeId);
+        }
+
+        /// <summary>
+        /// Inspector 里手改了 <c>focusedNodeId</c> 时，把它当成一次 <see cref="FocusNode"/>。
+        /// 由 <c>OnValidate</c> 转调 —— 一个类只能有一个 OnValidate，故不在本 region 内另写一个。
+        /// <para>只排队、不当场滚：在 OnValidate 中写 Transform 会招来
+        /// 「SendMessage cannot be called during OnValidate」告警。</para>
+        /// </summary>
+        private void SyncFocusFromInspector()
+        {
+            if (!Application.isPlaying || !_focusMirrorReady) return;
+
+            string saved = NodeTreeSaveDataManager.Instance.FocusedNodeId;
+            if (focusedNodeId == saved) return;
+            // null 与 "" 在这儿是同一件事（序列化出来的空串 vs 存档里没写过），不算改动
+            if (string.IsNullOrEmpty(focusedNodeId) && string.IsNullOrEmpty(saved)) return;
+
+            FocusNode(focusedNodeId);
+        }
+
+        /// <summary>
+        /// 把节点滚到视口正中；那一侧内容不够时贴边。
+        ///
+        /// <para>位置取自<b>配置数据</b>而不是节点实例：目标节点常常正被视口裁剪掉（还没 Spawn），
+        /// 等它出现再滚就永远等不到。坐标经 <c>_nodeContainer.TransformPoint</c> 换算，
+        /// 缩放（<c>nodeTreeRoot.localScale</c>）与 CanvasScaler 都在这条变换链里，天然被算进去。</para>
+        /// </summary>
+        /// <returns>是否真的滚了（树没建好 / 节点不存在时为 false）。</returns>
+        private bool ScrollNodeIntoView(string nodeId)
+        {
+            if (!config || !nodeTreeRoot || !_nodeContainer) return false; // 树还没建起来：静默跳过
+
+            var node = config.GetNode(nodeId);
+            if (node == null)
+            {
+                Debug.LogWarning($"[UINodeTreeWindow] 聚焦失败：配置里没有 nodeId = \"{nodeId}\" 的节点。" +
+                                 "存档里记着的聚焦节点可能已被删除或改名。", this);
+                return false;
+            }
+
+            // _scrollRect 由 EnsureZoomInput 在 InitTree 里解析；这里兜底再解析一次，
+            // 让「InitTree 之前就调 ScrollToNode」的用法也能正确夹取。
+            if (!_scrollRect) _scrollRect = nodeTreeRoot.GetComponentInParent<ScrollRect>();
+
+            RectTransform viewport = ViewportRect();
+            RectTransform content  = _scrollRect && _scrollRect.content ? _scrollRect.content : nodeTreeRoot;
+            if (!viewport || !content) return false;
+
+            // 节点中心 → 视口局部空间
+            Vector3 nodeLocal  = new Vector3(node.position.x + _nodePositionOffset.x,
+                                             node.position.y + _nodePositionOffset.y, 0f);
+            Vector3 nodeInView = viewport.InverseTransformPoint(_nodeContainer.TransformPoint(nodeLocal));
+
+            // 要把内容挪动多少，节点才会落到视口正中（视口局部单位）
+            Vector2 delta = (Vector2)viewport.rect.center - (Vector2)nodeInView;
+            delta = ClampScrollDelta(delta, viewport, content);
+            if (delta == Vector2.zero) return true;
+
+            // anchoredPosition 在【父级】空间度量，位移得先从视口空间换算过去
+            Vector3 deltaWorld = viewport.TransformVector(delta.x, delta.y, 0f);
+            Vector3 deltaLocal = content.parent
+                ? content.parent.InverseTransformVector(deltaWorld)
+                : deltaWorld;
+            content.anchoredPosition += new Vector2(deltaLocal.x, deltaLocal.y);
+
+            // 不停惯性的话，之前甩出去的速度会在随后几帧把刚对齐的视口又带跑
+            if (_scrollRect) _scrollRect.StopMovement();
+
+            // 位置变了就该重算可见性。LateUpdate 里的位置比较也能抓到，显式置脏只是少等一帧。
+            _visibilityDirty = true;
+            return true;
+        }
+
+        /// <summary>
+        /// 按 ScrollRect 的边界规则夹取位移，使内容不会被滚出视口 —— 这就是「碰到边界则贴边」。
+        ///
+        /// <para>与 <c>ScrollRect.InternalCalculateOffset</c> 同构：先让内容边界按期望位移挪一遍，
+        /// 再看它越界了多少、把这个修正量加回位移里。于是落点<b>恰好是 ScrollRect 认可的位置</b>，
+        /// 不会在同一帧被它纠正掉 —— Demo 的 ScrollRect 是 Elastic，不夹取就会看见一次回弹。</para>
+        ///
+        /// <para>关掉的轴（<c>horizontal</c> / <c>vertical</c> 没勾）一律不动：ScrollRect 不在那个轴上
+        /// 夹取，滚过去就再也回不来了。没有 ScrollRect、或它是 Unrestricted 时不夹取 —— 那时没有谁定义边界。</para>
+        /// </summary>
+        private Vector2 ClampScrollDelta(Vector2 delta, RectTransform viewport, RectTransform content)
+        {
+            if (!_scrollRect || _scrollRect.movementType == ScrollRect.MovementType.Unrestricted)
+                return delta;
+
+            if (!_scrollRect.horizontal) delta.x = 0f;
+            if (!_scrollRect.vertical)   delta.y = 0f;
+
+            Bounds  view = new Bounds(viewport.rect.center, viewport.rect.size);
+            Bounds  box  = ContentBoundsInViewport(viewport, content);
+            Vector3 min  = box.min + (Vector3)delta;
+            Vector3 max  = box.max + (Vector3)delta;
+
+            if (_scrollRect.horizontal)
+            {
+                // 内容比视口宽时两条不会同时成立；比视口窄时按 ScrollRect 的优先级取左边缘对齐
+                float toLeft  = view.min.x - min.x; // < 0：内容左边缘缩进了视口里，得往左补
+                float toRight = view.max.x - max.x; // > 0：内容右边缘没顶到视口右沿，得往右补
+                if (toLeft < -0.001f)      delta.x += toLeft;
+                else if (toRight > 0.001f) delta.x += toRight;
+            }
+
+            if (_scrollRect.vertical)
+            {
+                // 竖直方向 ScrollRect 反过来先看上边缘，这里照抄它的优先级
+                float toTop    = view.max.y - max.y;
+                float toBottom = view.min.y - min.y;
+                if (toTop > 0.001f)          delta.y += toTop;
+                else if (toBottom < -0.001f) delta.y += toBottom;
+            }
+
+            return delta;
+        }
+
+        /// <summary>内容矩形在视口局部空间中的包围盒（含各级 localScale，与 ScrollRect 取边界的算法一致）。</summary>
+        private Bounds ContentBoundsInViewport(RectTransform viewport, RectTransform content)
+        {
+            content.GetWorldCorners(_focusCorners);
+
+            Matrix4x4 toView = viewport.worldToLocalMatrix;
+            Vector3   min    = toView.MultiplyPoint3x4(_focusCorners[0]);
+            Vector3   max    = min;
+            for (int i = 1; i < 4; i++)
+            {
+                Vector3 p = toView.MultiplyPoint3x4(_focusCorners[i]);
+                min = Vector3.Min(p, min);
+                max = Vector3.Max(p, max);
+            }
+
+            var bounds = new Bounds(min, Vector3.zero);
+            bounds.Encapsulate(max);
+            return bounds;
+        }
+        #endregion
+
         #region 视口裁剪
         [Header("视口裁剪")]
         [Tooltip("UI摄像机：留空则自动从父级 Canvas.worldCamera 获取，仍为空则回落 Camera.main。")]
