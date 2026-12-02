@@ -61,9 +61,9 @@
 | `nodeId` | 节点唯一 ID（同一 `NodeTreeData` 内唯一） |
 | `nodeTypeRef` | 引用某个 `NodeTypeData.typeName`，决定外观与 UI 预制体 |
 | `comment` | 编辑器备注（不影响运行时） |
-| `tagRules` | `List<NodeTagRule>`，每个标签一条挂载规则（`tagName` + `ConditionExpression`），随 `NodeTreeData.tags` 词表自动同步 |
+| `tagRules` | `List<NodeTagRule>`，每个标签一条规则（`tagName` + 挂载条件 `ConditionExpression` + 挂上时的描述 `description`），随 `NodeTreeData.tags` 词表自动同步 |
 | `uiIcon` | 节点图标（`Sprite`） |
-| `nodeName` / `nodeDesc` | 节点名称 / 描述（`com.ale.toolkit` 的 `AttributeValue`(Text)：纯文本 + 可选本地化引用；`ResolveText()` 优先取本地化、回退纯文本） |
+| `nodeName` / `nodeDesc` | 节点名称 / 描述（`com.ale.toolkit` 的 `AttributeValue`(Text)：纯文本 + 可选本地化引用；`ResolveText()` 优先取本地化、回退纯文本）。`nodeDesc` 是**默认描述**：节点挂着的标签若写了描述，显示那段（1.10.0 起，见下方 `ResolveDescText`） |
 | `position` | 画布像素坐标 |
 | `attributeValues` | `List<AttributeEntry>`（`com.ale.toolkit`），自定义属性值；字段 schema 由所属 `NodeTypeData.attributes` 定义 |
 | `childNodeIds` | 子节点 ID 列表（构成树 / 图结构） |
@@ -74,6 +74,7 @@
 - `void RebuildAttributes(NodeTreeData config)` —— 按所属节点类型的 `attributes` schema 协调 `attributeValues`（补默认 / 删多余 / 类型漂移重置）。
 - `void RebuildTagRules(NodeTreeData config)` —— 按 `NodeTreeData.tags` 词表协调 `tagRules`（补缺 / 删多余），保证每个标签恰有一条规则。
 - `NodeTagRule GetTagRule(string tagName)` —— 取某标签的挂载规则（含其 `ConditionExpression`），未找到返回 `null`。
+- `string ResolveDescText(NodeTreeData config, INodeTreeStateSource state)`（1.10.0 起）—— 节点此刻该显示的描述文本，按节点挂着的标签选，规则见下方「按状态标签配置描述」小节。运行时 UI 用窗口版 `UINodeTreeWindow.ResolveNodeDescText(node)`，不必自己传状态源。
 
 ### 节点类型 `NodeTypeData` 与连线样式 `LineTypeData`
 
@@ -86,9 +87,19 @@
 ### 状态标签 `NodeTagData` / 标签规则 `NodeTagRule`
 
 - `NodeTagData`：标签词表条目（存于 `NodeTreeData.tags`）—— `tagName`（标签名）、`description`（说明）、`color`（编辑器展示色）、`autoRefresh`（是否参与自动刷新，见「存档」`RefreshAllNodeStates`）。内置 **Unlock**（`autoRefresh = true`，按前置完成情况自动挂上）与 **Finished**（`autoRefresh = false`，一般由业务主动置），可自定义新增。
-- `NodeTagRule`：单个标签在某节点上的挂载规则（存于 `NodeData.tagRules`）—— `tagName`（对应词表标签）、`condition`（`ConditionExpression`，即在本节点挂上该标签的门槛；**空表达式 = 无门槛、恒通过**）。由 `NodeData.RebuildTagRules(config)` 随 `tags` 词表自动同步，`NodeData.GetTagRule(tagName)` 取用。
+- `NodeTagRule`：单个标签在某节点上的规则（存于 `NodeData.tagRules`）—— `tagName`（对应词表标签）、`condition`（`ConditionExpression`，即在本节点挂上该标签的门槛；**空表达式 = 无门槛、恒通过**）、`description`（1.10.0 起，`AttributeValue`(Text)，挂上该标签时本节点显示的描述，默认空）。由 `NodeData.RebuildTagRules(config)` 随 `tags` 词表自动同步，`NodeData.GetTagRule(tagName)` 取用。
 - `ConditionExpression`（`Ale.Condition`）：两级 AND / OR 结构（表达式 → 组 → 项 → 参数），承载一个标签的挂载条件；求值时把项路由到对应的 `IConditionEvaluator`。
 - 节点自定义属性：模板端 `NodeTypeData.attributes`（`List<AttributeDefinition>`，`com.ale.toolkit`）定义字段 schema，实例端 `NodeData.attributeValues`（`List<AttributeEntry>`）承载值，二者经 `NodeData.RebuildAttributes` 同步。
+
+#### 按状态标签配置描述（1.10.0 起）
+
+每个节点可以为每个状态标签另写一段描述（`NodeTagRule.description`），节点挂着该标签时显示它，例如解锁后写「可以开始了」、完成后写「已通关」。取哪一段由 `NodeData.ResolveDescText` 决定：
+
+1. 按标签词表 `NodeTreeData.tags` **从后往前**，第一个「节点挂着、且本节点为它写了描述」的标签胜出 —— 即**词表靠后的优先**。内置的 `Unlock` 排在 `Finished` 之前，读完的节点便显示 `Finished` 的描述；要换优先顺序，在编辑器「标签」页签里拖动标签即可。
+2. 只写了空白的描述算没写，轮到下一个标签。
+3. 都没有时用节点的 `nodeDesc`。
+
+节点上的描述文字（`UINodeBase.nodeDescText`）、信息弹窗（`UINodeInfoPanel.nodeDescText`）与「描述为空不弹」的判据都按这条规则取。所以**只给某个标签写描述、`nodeDesc` 留空**，节点在挂上该标签之前就没有描述，悬停也不弹窗 —— 剧情回顾里「没读过的节点不剧透」就这样配，不用写代码。没给任何标签写描述的节点，表现与 1.10.0 之前完全一样；旧资产无需迁移。
 
 ---
 
@@ -183,7 +194,7 @@ save.Load(json);
 - `refreshStatesOnInit`：勾选后在 `InitTree` 时自动调用 `RefreshAllNodeStates`（按存档与条件刷新所有自动标签）。
 - `forceUnlockForTest` + `forceUnlockTags`【测试用】（1.5.2 起，原 `unlockAllForTest`）：勾选开关后，`InitTree` 给每个节点挂上 `forceUnlockTags` 里的标签，绕过解锁条件与存档状态，便于查看整棵树的完整结构。**列表留空则挂上词表（`NodeTreeData.tags`）里的全部标签**——零配置即生效，宿主改了标签名也不会让开关静默失效（节点能不能进由宿主说了算，只挂 `Unlock` 对用自定义标签判定的宿主毫无作用）。需要收窄时再逐条填写。只往内存态里加标签，不改存档文件；发布前应保持关闭。
 
-**主要 API**：`InitTree(NodeTreeData configOverride = null)`（初始化 / 重建整棵树）、`RefreshAllNodeStates()`（对当前 `config` 调 `NodeTreeSaveDataManager.RefreshAllNodeStates`）、`SelectNode(string nodeId)`、`RefreshVisibility()`（重算视口裁剪）、`MarkLineDirty()`（标记连线待重建）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（信息弹窗；悬停会自动调用，也可由外部直接调用来「钉住某几个节点的弹窗」）、`Zoom`（当前倍率）/ `SetZoom(float)`（以视口中心为锚点）/ `SetZoom(float, Vector2)`（以指定屏幕点为锚点）/ `ResetZoom()` 与事件 `ZoomChanged`（1.7.0 起）、`FocusNode(string nodeId)`（记进存档并滚过去）/ `ScrollToNode(string nodeId)`（只滚不记）/ `FocusedNodeId`（只记不滚，读写全局存档）（1.8.0 起）。
+**主要 API**：`InitTree(NodeTreeData configOverride = null)`（初始化 / 重建整棵树）、`RefreshAllNodeStates()`（对当前 `config` 调 `NodeTreeSaveDataManager.RefreshAllNodeStates`）、`SelectNode(string nodeId)`、`RefreshVisibility()`（重算视口裁剪）、`MarkLineDirty()`（标记连线待重建）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（信息弹窗；悬停会自动调用，也可由外部直接调用来「钉住某几个节点的弹窗」）、`ResolveNodeDescText(NodeData node)`（节点此刻该显示的描述，按其挂着的状态标签选；节点文字、信息弹窗与「描述为空不弹」共用）（1.10.0 起）、`Zoom`（当前倍率）/ `SetZoom(float)`（以视口中心为锚点）/ `SetZoom(float, Vector2)`（以指定屏幕点为锚点）/ `ResetZoom()` 与事件 `ZoomChanged`（1.7.0 起）、`FocusNode(string nodeId)`（记进存档并滚过去）/ `ScrollToNode(string nodeId)`（只滚不记）/ `FocusedNodeId`（只记不滚，读写全局存档）（1.8.0 起）。
 
 ### `UINodeTreeZoomArea`
 
@@ -197,7 +208,7 @@ save.Load(json);
 
 ### `UINodeBase`
 
-节点 UI 基类（`MonoBehaviour` + `IPoolable` + 指针事件）。挂到节点 UI 预制体上，由 `UINodeTreeWindow` 通过对象池生成并绑定数据。功能：节点图标显示、名称 / 描述文本（`AttributeValue.ResolveText()` 解析，填充 `TMP_Text`）、**悬停高亮**（基于 `com.ale.toolkit` 中央 Tween）、悬停时向所属窗口请求**信息弹窗**、点击回调。
+节点 UI 基类（`MonoBehaviour` + `IPoolable` + 指针事件）。挂到节点 UI 预制体上，由 `UINodeTreeWindow` 通过对象池生成并绑定数据。功能：节点图标显示、名称 / 描述文本（`AttributeValue.ResolveText()` 解析，填充 `TMP_Text`；描述按节点挂着的状态标签选，绑定时取一次）、**悬停高亮**（基于 `com.ale.toolkit` 中央 Tween）、悬停时向所属窗口请求**信息弹窗**、点击回调。
 
 > 1.6.0 起信息弹窗**不再由节点持有**，改由 `UINodeTreeWindow` 统一管理，见 [`UINodeInfoPanel`](#uinodeinfopanel)。
 
@@ -206,7 +217,7 @@ save.Load(json);
 - `OnBindData(NodeData data, NodeTypeData type)` / `OnUnbindData()` —— 绑定 / 解绑数据（`OnDespawn` 自动解绑）。
 - `OnNodeSelected()` / `OnNodeDeselected()` —— 选中 / 取消选中的视觉反馈。
 - `OnPointerEnterNode()` / `OnPointerExitNode()` —— 悬停：请求窗口显示 / 收起信息弹窗，并进入 / 退出高亮态。
-- `ShowInfoPanel()` / `HideInfoPanel()`（`protected virtual`）+ 序列化开关 `showInfoPanelOnHover` + `OwnerWindow` —— **信息弹窗**。基类实现是转调 `OwnerWindow.ShowNodeInfoPanel(nodeData.nodeId)` / `HideNodeInfoPanel(...)`；子类可重写以附加条件（如未解锁的节点不弹）。`HideInfoPanel` 刻意**不看**该开关：开关在弹窗已弹出后才被关掉时，那一个仍要能收回去。`OwnerWindow` 由窗口在 Spawn 时注入（不走 `GetComponentInParent` —— `nodeTreeRoot` 允许挂在窗口组件之外，向上找不保证能找到）。
+- `ShowInfoPanel()` / `HideInfoPanel()`（`protected virtual`）+ 序列化开关 `showInfoPanelOnHover` + `OwnerWindow` —— **信息弹窗**。基类实现是转调 `OwnerWindow.ShowNodeInfoPanel(nodeData.nodeId)` / `HideNodeInfoPanel(...)`；子类可重写以附加条件（如未解锁的节点不弹；只是想按状态换掉或藏起描述的话，用 1.10.0 起的标签描述即可，不必重写）。`HideInfoPanel` 刻意**不看**该开关：开关在弹窗已弹出后才被关掉时，那一个仍要能收回去。`OwnerWindow` 由窗口在 Spawn 时注入（不走 `GetComponentInParent` —— `nodeTreeRoot` 允许挂在窗口组件之外，向上找不保证能找到）。
 - `SetHighlight(bool on, bool instant = false)`（非虚，唯一写入口）+ `OnHighlightBegin(bool instant)` / `OnHighlightEnd(bool instant)`（`protected virtual` 钩子）+ `IsHighlighted` —— **悬停高亮**。基类实现是把 `highlightImage` 的 alpha 在 `0` 与 `highlightAlpha` 之间淡入淡出；**状态在 `SetHighlight` 维护、表现在钩子里**，子类只重写钩子即可。`SetHighlight` 也可由外部调用（如「高亮某条路径上的全部节点」）。
 - `OnNodeClicked(PointerEventData)` + `event Action<UINodeBase> Clicked` —— 点击回调（可订阅事件，或子类重写触发音效 / 对话 / 剧情等）。
 - `OnSpawn()` / `OnDespawn()` —— `IPoolable` 池回调（`OnDespawn` → 自动 `OnUnbindData`，复用不残留旧状态）。
@@ -237,9 +248,9 @@ protected override void OnHighlightBegin(bool instant)
 |------|------|------|
 | `canvasGroup` | — | 控制淡入淡出的 `CanvasGroup`；为空时自动取本物体上的。 |
 | `fadeInDuration` / `fadeOutDuration` | 0.2 / 0.3 | 淡入 / 淡出时长（秒）。 |
-| `nodeNameText` / `nodeDescText` / `iconImage` | — | **可选**接线：绑定时分别用 `NodeData.nodeName.ResolveText()` / `nodeDesc.ResolveText()` / `uiIcon` 填充；不接线即跳过（Demo 的弹窗文本由 Unity Localization 驱动，三个都不接）。 |
+| `nodeNameText` / `nodeDescText` / `iconImage` | — | **可选**接线：绑定时分别用 `NodeData.nodeName.ResolveText()` / `UINodeTreeWindow.ResolveNodeDescText(node)`（按状态标签选的描述，1.10.0 起）/ `uiIcon` 填充；不接线即跳过（Demo 的弹窗文本由 Unity Localization 驱动，三个都不接）。 |
 
-**主要 API**：`Bind(NodeData, NodeTypeData)` / `Unbind()`（`virtual`，重写务必调 `base`）、`Show(bool instant = false)` / `Hide(bool instant = false)`（**非虚**）、只读属性 `BoundNode` / `BoundType` / `Rect` / `IsVisible` / `IsRecyclable`。
+**主要 API**：`Bind(NodeData, NodeTypeData)` / `Unbind()`（`virtual`，重写务必调 `base`）、`Show(bool instant = false)` / `Hide(bool instant = false)`（**非虚**）、只读属性 `BoundNode` / `BoundType` / `Rect` / `IsVisible` / `IsRecyclable` / `OwnerWindow`（所属窗口，取出实例时由窗口注入，1.10.0 起）。
 
 **可重写钩子**：`OnShowBegin(bool instant)` / `OnHideBegin(bool instant)`（`protected virtual`）—— 基类实现是把 `canvasGroup` 的 alpha 补间到 1 / 0；子类可重写以实现缩放弹出、位移、描边扫光等自定义出现效果。`instant` 的注意事项同 `UINodeBase` 的高亮钩子。
 
@@ -261,7 +272,7 @@ protected override void OnHighlightBegin(bool instant)
 - **偏移随缩放同比缩放**（1.7.3 起）：`infoPanelOffset` 填的是**缩放 100% 时**的值。偏移在节点容器空间叠加后再换算到弹窗层，而容器的 `localScale` 就是当前倍率，因此缩小视口时弹窗会跟着靠近变小的节点，不会飘在远处对不上。
 - 弹窗**自身尺寸不随缩放变化**：它挂在弹窗层上，而弹窗层不在缩放链里。这是有意为之 —— 弹窗是给人读的，不该跟着缩到看不清。
 
-**描述为空即不弹**：窗口在取用池实例**之前**会先解析节点的 `nodeDesc`（`ResolveText()`），为空或纯空白就直接不弹、连实例都不建 —— 空框既给不出信息又挡视线。⚠ 判据**只看 `nodeDesc`**：弹窗文案若不由它驱动（例如像 Demo 那样挂 `LocalizeStringEvent` 显示固定文本），节点的 `nodeDesc` 仍需填写，否则一律不弹。
+**描述为空即不弹**：窗口在取用池实例**之前**会先取节点此刻的描述（`ResolveNodeDescText`：按状态标签选，都没写时用 `nodeDesc`），为空或纯空白就直接不弹、连实例都不建 —— 空框既给不出信息又挡视线。只给某个标签写描述、`nodeDesc` 留空，就能做到「挂上该标签前不弹」（1.10.0 起）。⚠ 判据**只看描述**：弹窗文案若不由它驱动（例如像 Demo 那样挂 `LocalizeStringEvent` 显示固定文本），节点的描述仍需填写，否则一律不弹。
 
 **同时显示多个**：弹窗按 `nodeId` 索引，可对多个节点同时 `ShowNodeInfoPanel`。`Hide` 只是开始淡出、不立即归还池，窗口在 `LateUpdate` 里轮询 `IsRecyclable` 才回收 —— 因此淡出途中重新悬停会复用同一实例淡回去，不会闪。
 
@@ -297,7 +308,7 @@ protected override void OnHighlightBegin(bool instant)
     - 画布**空白处右键菜单**：重置视口 / 显示全部节点（缩放至框住全部）/ 定位到起始节点 / 在此处新建节点（落在光标处，可 Undo）/ 自动布局 / 吸附网格开关。
   - **多选与批量编辑（1.4.0 起）**：
     - **框选**：空白处按下左键拖拽即框选（触碰即选）；`Shift` 加选、`Ctrl` 反选，拖拽途中实时预览「松手后的选中」，`Esc` 取消。节点点选同样支持 `Shift` / `Ctrl` 修饰。
-    - **批量编辑面板**：选中 ≥ 2 个节点时右侧切换为批量面板 —— 节点类型 / 备注 / 中心图标 / 画布坐标（X、Y 分轴即分轴对齐）逐字段写入全部选中节点，多值显示 `—`；节点名称 / 描述与**共有**自定义属性（按 `(id, 类型, 数组, 枚举)` 求节点类型 schema 交集）以代表节点为模板同步；状态标签条件显示代表节点的条件并提供「应用到全部选中」按钮，**不自动传播**。整块一次 Ctrl+Z 回滚。
+    - **批量编辑面板**：选中 ≥ 2 个节点时右侧切换为批量面板 —— 节点类型 / 备注 / 中心图标 / 画布坐标（X、Y 分轴即分轴对齐）逐字段写入全部选中节点，多值显示 `—`；节点名称 / 描述与**共有**自定义属性（按 `(id, 类型, 数组, 枚举)` 求节点类型 schema 交集）以代表节点为模板同步；状态标签条件显示代表节点的条件并提供「应用到全部选中」按钮，**不自动传播**（标签描述不在批量面板里，逐节点编辑）。整块一次 Ctrl+Z 回滚。
     - **批量拖拽**：拖动任一选中节点，全部选中节点按同一位移整体跟随（吸附只对主拖拽节点算一次，保持相对布局）。
     - **批量删除**：`Delete` 键或右键菜单删除全部选中 —— 单次确认、单次 Undo，存活后代按原顺序提升到最近的存活祖先。
     - **对齐 / 分布**：工具栏提供 左 / 水平居中 / 右、上 / 垂直居中 / 下 对齐与水平 / 垂直等距分布，按**节点中心**计算（画布 Y 轴向上，「上对齐」取最大 y）；等距分布两端不动、中间均分。
@@ -305,7 +316,7 @@ protected override void OnHighlightBegin(bool instant)
   - **网格设置（1.4.0 起）**：工具栏排为 `网格：[吸附网格][尺寸]`。尺寸即网格最小单位格长度，存于 `NodeTreeData.gridSize`（默认 20，取值 1–500，随配置资产共享），背景网格、拖拽吸附与方向键步长共用。
   - **保存状态（1.9.0 起）**：工具栏配置选择框右侧显示「已保存 / 未保存」与「保存」按钮（无修改时置灰，点击只保存当前配置资产）。状态直接读资产脏标记，`Ctrl+S` 等其他途径保存也会同步。有未保存修改时窗口标题带 `*`，关闭窗口或退出 Unity 前会弹框询问是否保存；选「不保存」只关窗口，修改仍留在内存中，之后保存项目时照样写盘。
   - **「标签」页签**：维护 `NodeTreeData.tags` 词表（增删标签、改名 / 说明 / 颜色 / `autoRefresh`）。顶部「标签设置」区含**「自动写入 Unlock 条件」**开关——项目级设置（存 `ProjectSettings/NodeTreeEditorSettings.asset`，随版本库共享）：开启时在画布「添加子节点 / 连线」会自动向子节点的 `Unlock` 规则写入 `NodeTree.NodeFinished(target = 父节点 ID)` 条件。
-  - **右侧节点属性面板**：对每个标签用 Toolkit 的 `ConditionExpression` 内联绘制器（`ConditionExpressionDrawer`）编辑其在本节点的挂载条件，内置判定器可从下拉直接选择。
+  - **右侧节点属性面板**：「状态标签条件与描述」区对每个标签用 Toolkit 的 `ConditionExpression` 内联绘制器（`ConditionExpressionDrawer`）编辑其在本节点的挂载条件，内置判定器可从下拉直接选择；每个条件下面是一栏「挂上时的描述」（1.10.0 起，带本地化选择器）。下方「UI设置」里的「节点描述（默认）」是各标签都没写描述时的回退。
 - **`NodeDrawer`**（静态）：用 IMGUI + GL 绘制节点形状（圆 / 方 / 多边形等）与连线（直线 / 贝塞尔 / 折线），仅在 `Repaint` 期绘制。
 - **`NodeTreeCanvasState`**：画布交互状态（平移 / 缩放 / 选中 / 拖拽）与画布↔屏幕坐标互转。
 - **`NodeTreeDataEditor`**：`NodeTreeData` 的自定义 Inspector，顶部加「在 Node Tree Editor 中编辑」按钮。

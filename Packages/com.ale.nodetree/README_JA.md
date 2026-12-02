@@ -61,9 +61,9 @@ Unity 向けの**ビジュアルなノードツリー / スキルツリー / テ
 | `nodeId` | ノードの一意 ID（同一 `NodeTreeData` 内で一意） |
 | `nodeTypeRef` | いずれかの `NodeTypeData.typeName` を参照。外観と UI プレハブを決定 |
 | `comment` | エディタ用メモ（ランタイムに影響なし） |
-| `tagRules` | `List<NodeTagRule>`、タグごとに 1 件。各ルールはこのノードに当該タグを付与するための条件（`ConditionExpression`）。`tags` 語彙に追随して自動同期 |
+| `tagRules` | `List<NodeTagRule>`、タグごとに 1 件。各ルールはこのノードに当該タグを付与するための条件（`ConditionExpression`）と、タグが付いている間に表示する説明（`description`）。`tags` 語彙に追随して自動同期 |
 | `uiIcon` | ノードアイコン（`Sprite`） |
-| `nodeName` / `nodeDesc` | ノード名 / 説明（`com.ale.toolkit` の `AttributeValue`(Text)：プレーンテキスト + 任意のローカライズ参照。`ResolveText()` はローカライズ優先・プレーンにフォールバック） |
+| `nodeName` / `nodeDesc` | ノード名 / 説明（`com.ale.toolkit` の `AttributeValue`(Text)：プレーンテキスト + 任意のローカライズ参照。`ResolveText()` はローカライズ優先・プレーンにフォールバック）。`nodeDesc` は**既定の説明**で、ノードに付いているタグに説明が書かれていればそちらを表示します（1.10.0 以降、下記 `ResolveDescText` を参照） |
 | `position` | キャンバスのピクセル座標 |
 | `attributeValues` | `List<AttributeEntry>`（`com.ale.toolkit`）、カスタム属性値。フィールド schema は所属する `NodeTypeData.attributes` が定義 |
 | `childNodeIds` | 子ノード ID リスト（ツリー / グラフ構造を構成） |
@@ -74,6 +74,7 @@ Unity 向けの**ビジュアルなノードツリー / スキルツリー / テ
 - `void RebuildAttributes(NodeTreeData config)` —— 所属ノードタイプの `attributes` schema に合わせて `attributeValues` を調整（既定値の追加 / 削除済みの除去 / 型変化時のリセット）。
 - `void RebuildTagRules(NodeTreeData config)` —— `config.tags` 語彙に合わせて `tagRules` を同期（追加されたタグのルールを追加 / 削除されたタグのルールを除去）。
 - `NodeTagRule GetTagRule(string tagName)` —— 指定タグの `NodeTagRule`（＝そのタグを付与する条件）を取得。
+- `string ResolveDescText(NodeTreeData config, INodeTreeStateSource state)`（1.10.0 以降）—— ノードが今表示すべき説明。付いているタグに応じて選びます（規則は下記「状態タグごとの説明」）。ランタイム UI ではウィンドウ版の `UINodeTreeWindow.ResolveNodeDescText(node)` を使えば、状態ソースを自分で渡す必要はありません。
 
 ### ノードタイプ `NodeTypeData` とライン様式 `LineTypeData`
 
@@ -88,8 +89,18 @@ Unity 向けの**ビジュアルなノードツリー / スキルツリー / テ
 ノードの状態は**タグ（Tag）**で表現します。`NodeTreeData.tags` がタグの語彙（辞書）を、各 `NodeData.tagRules` がそのノードで各タグを付与する条件を保持します。
 
 - `NodeTagData`：タグ辞書の 1 エントリ —— `tagName`（タグ名）、`description`（説明）、`color`（`Color`、エディタ表示色）、`autoRefresh`（`bool`：条件による自動再計算の対象か）。組み込みで `Unlock`（`autoRefresh=true`）と `Finished`（`autoRefresh=false`）。任意に追加可能。
-- `NodeTagRule`：ノード×タグの 1 ルール —— `tagName`（対象タグ名）+ `condition`（`ConditionExpression`：このノードに当該タグを付与するための門）。空の `ConditionExpression` は門なし（常に通過）扱い。`NodeData.tagRules` は `NodeData.RebuildTagRules(config)` で `tags` 語彙に自動同期し、`NodeData.GetTagRule(tagName)` で個別取得。
+- `NodeTagRule`：ノード×タグの 1 ルール —— `tagName`（対象タグ名）+ `condition`（`ConditionExpression`：このノードに当該タグを付与するための門）+ `description`（1.10.0 以降。`AttributeValue`(Text)、当該タグが付いている間にこのノードが表示する説明。既定は空）。空の `ConditionExpression` は門なし（常に通過）扱い。`NodeData.tagRules` は `NodeData.RebuildTagRules(config)` で `tags` 語彙に自動同期し、`NodeData.GetTagRule(tagName)` で個別取得。
 - ノードのカスタム属性：テンプレート側 `NodeTypeData.attributes`（`List<AttributeDefinition>`、`com.ale.toolkit`）がフィールド schema を定義し、インスタンス側 `NodeData.attributeValues`（`List<AttributeEntry>`）が値を保持。両者は `NodeData.RebuildAttributes` で同期。`NodeData` は `com.ale.toolkit` の `AttributeOwner` を継承し、旧来の条件フィールドは一切持ちません。
+
+#### 状態タグごとの説明（1.10.0 以降）
+
+各ノードは状態タグごとに別の説明（`NodeTagRule.description`）を持てます。そのタグが付いている間はその説明を表示します —— 例えば解放後は「開始できます」、完了後は「クリア済み」。どれを使うかは `NodeData.ResolveDescText` が決めます：
+
+1. タグ語彙 `NodeTreeData.tags` を**後ろから前へ**たどり、「ノードに付いていて、かつこのノードで説明が書かれている」最初のタグが採用されます —— つまり**語彙で後ろにあるタグが優先**です。組み込みの `Unlock` は `Finished` より前にあるので、完了したノードは `Finished` の説明を表示します。優先順を変えたいときは、エディタの「タグ」タブでタグをドラッグして並べ替えてください。
+2. 空白だけの説明は未記入とみなし、次のタグへ進みます。
+3. どれも当てはまらなければ、ノードの `nodeDesc` を使います。
+
+ノード上の説明テキスト（`UINodeBase.nodeDescText`）、情報ポップアップ（`UINodeInfoPanel.nodeDescText`）、「説明が空ならポップアップしない」の判定はすべてこの規則に従います。したがって**あるタグにだけ説明を書き、`nodeDesc` を空にしておけば**、そのタグが付くまでノードには説明がなく、ホバーしてもポップアップは出ません —— ストーリー回想で「未読ノードのネタバレを防ぐ」ならこの設定だけで済み、コードは不要です。どのタグにも説明を書いていないノードの挙動は 1.10.0 以前とまったく同じで、既存アセットの移行も不要です。
 
 ---
 
@@ -182,7 +193,7 @@ save.Load(json);
 - `refreshStatesOnInit`：オンにすると `InitTree` 時に `NodeTreeSaveDataManager.RefreshAllNodeStates(config)` を自動実行し、全 `autoRefresh` タグを再計算。
 - `forceUnlockForTest` ＋ `forceUnlockTags`（デバッグ用。1.5.2 以降。旧名 `unlockAllForTest`）：スイッチをオンにすると `InitTree` 時に `forceUnlockTags` のタグを全ノードへ付与し、解放条件とセーブ状態を無視してツリー全体を確認できます。**リストが空の場合はタグ辞書（`NodeTreeData.tags`）のすべてのタグ**を付与します —— 設定ゼロで機能し、ホストがタグ名を変えてもスイッチが静かに無効化されません（「進入可否」を決めるのはホスト側であり、独自タグで判定しているホストに `Unlock` だけ付けても効果がないためです）。絞りたい場合のみリストに列挙してください。付与はメモリ上の状態のみで、セーブファイルは書き換えません。リリース前はオフに。
 
-**主な API**：`InitTree(NodeTreeData configOverride = null)`（ツリー全体を初期化 / 再構築）、`RefreshAllNodeStates()`（`NodeTreeSaveDataManager` 経由で全 auto タグを再計算）、`SelectNode(string nodeId)`、`RefreshVisibility()`（ビューポートカリングを再計算）、`MarkLineDirty()`（ラインを再構築対象としてマーク）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（情報ポップアップ。ホバー時は自動的に呼ばれますが、「複数ノードのポップアップを固定表示する」用途で直接呼ぶこともできます）、`Zoom`（現在倍率）/ `SetZoom(float)`（ビューポート中心が基点）/ `SetZoom(float, Vector2)`（指定スクリーン座標が基点）/ `ResetZoom()` とイベント `ZoomChanged`（1.7.0 以降）、`FocusNode(string nodeId)`（セーブに記録してスクロール）/ `ScrollToNode(string nodeId)`（スクロールのみ）/ `FocusedNodeId`（記録のみ。グローバルセーブを読み書き）（1.8.0 以降）。
+**主な API**：`InitTree(NodeTreeData configOverride = null)`（ツリー全体を初期化 / 再構築）、`RefreshAllNodeStates()`（`NodeTreeSaveDataManager` 経由で全 auto タグを再計算）、`SelectNode(string nodeId)`、`RefreshVisibility()`（ビューポートカリングを再計算）、`MarkLineDirty()`（ラインを再構築対象としてマーク）、`ShowNodeInfoPanel(string nodeId)` / `HideNodeInfoPanel(string nodeId)` / `HideAllNodeInfoPanels(bool instant = false)`（情報ポップアップ。ホバー時は自動的に呼ばれますが、「複数ノードのポップアップを固定表示する」用途で直接呼ぶこともできます）、`ResolveNodeDescText(NodeData node)`（ノードが今表示すべき説明。付いている状態タグに応じて選び、ノードのテキスト・情報ポップアップ・「説明が空ならポップアップしない」の判定で共用）（1.10.0 以降）、`Zoom`（現在倍率）/ `SetZoom(float)`（ビューポート中心が基点）/ `SetZoom(float, Vector2)`（指定スクリーン座標が基点）/ `ResetZoom()` とイベント `ZoomChanged`（1.7.0 以降）、`FocusNode(string nodeId)`（セーブに記録してスクロール）/ `ScrollToNode(string nodeId)`（スクロールのみ）/ `FocusedNodeId`（記録のみ。グローバルセーブを読み書き）（1.8.0 以降）。
 
 ### `UINodeTreeZoomArea`
 
@@ -196,7 +207,7 @@ save.Load(json);
 
 ### `UINodeBase`
 
-ノード UI 基底クラス（`MonoBehaviour` + `IPoolable` + ポインタイベント）。ノード UI プレハブにアタッチし、`UINodeTreeWindow` がプール経由で生成・バインドします。機能：ノードアイコン表示、名前 / 説明テキスト（`AttributeValue.ResolveText()` で解決し `TMP_Text` に反映）、**ホバーハイライト**（`com.ale.toolkit` の中央 Tween ベース）、ホバー時に所属ウィンドウへ**情報ポップアップ**を要求、クリックコールバック。
+ノード UI 基底クラス（`MonoBehaviour` + `IPoolable` + ポインタイベント）。ノード UI プレハブにアタッチし、`UINodeTreeWindow` がプール経由で生成・バインドします。機能：ノードアイコン表示、名前 / 説明テキスト（`AttributeValue.ResolveText()` で解決し `TMP_Text` に反映。説明はノードに付いている状態タグに応じて選び、バインド時に 1 回取得）、**ホバーハイライト**（`com.ale.toolkit` の中央 Tween ベース）、ホバー時に所属ウィンドウへ**情報ポップアップ**を要求、クリックコールバック。
 
 > 1.6.0 以降、情報ポップアップは**ノードが持たなくなり**、`UINodeTreeWindow` が一元管理します。[`UINodeInfoPanel`](#uinodeinfopanel) を参照。
 
@@ -205,7 +216,7 @@ save.Load(json);
 - `OnBindData(NodeData data, NodeTypeData type)` / `OnUnbindData()` —— データのバインド / アンバインド（`OnDespawn` で自動アンバインド）。
 - `OnNodeSelected()` / `OnNodeDeselected()` —— 選択 / 選択解除の視覚フィードバック。
 - `OnPointerEnterNode()` / `OnPointerExitNode()` —— ホバー：ウィンドウへ情報ポップアップの表示 / 非表示を要求し、あわせてハイライト状態へ出入り。
-- `ShowInfoPanel()` / `HideInfoPanel()`（`protected virtual`）＋ シリアライズスイッチ `showInfoPanelOnHover` ＋ `OwnerWindow` —— **情報ポップアップ**。基底実装は `OwnerWindow.ShowNodeInfoPanel(nodeData.nodeId)` / `HideNodeInfoPanel(...)` への委譲です。条件を足したい場合（未解放ノードは出さない等）はオーバーライドしてください。`HideInfoPanel` は意図的にスイッチを**見ません** —— 既に出ているポップアップの途中でスイッチを切った場合も、それは閉じられる必要があるためです。`OwnerWindow` は Spawn 時にウィンドウが注入します（`GetComponentInParent` は使いません —— `nodeTreeRoot` はウィンドウコンポーネントの外に置けるため、親を辿っても見つかる保証がないからです）。
+- `ShowInfoPanel()` / `HideInfoPanel()`（`protected virtual`）＋ シリアライズスイッチ `showInfoPanelOnHover` ＋ `OwnerWindow` —— **情報ポップアップ**。基底実装は `OwnerWindow.ShowNodeInfoPanel(nodeData.nodeId)` / `HideNodeInfoPanel(...)` への委譲です。条件を足したい場合（未解放ノードは出さない等）はオーバーライドしてください（状態に応じて説明を差し替えたり隠したりしたいだけなら、1.10.0 以降のタグごとの説明で足り、オーバーライドは不要です）。`HideInfoPanel` は意図的にスイッチを**見ません** —— 既に出ているポップアップの途中でスイッチを切った場合も、それは閉じられる必要があるためです。`OwnerWindow` は Spawn 時にウィンドウが注入します（`GetComponentInParent` は使いません —— `nodeTreeRoot` はウィンドウコンポーネントの外に置けるため、親を辿っても見つかる保証がないからです）。
 - `SetHighlight(bool on, bool instant = false)`（非仮想・唯一の書き込み入口）+ `OnHighlightBegin(bool instant)` / `OnHighlightEnd(bool instant)`（`protected virtual` フック）+ `IsHighlighted` —— **ホバーハイライト**。基底実装は `highlightImage` の alpha を `0` と `highlightAlpha` の間でフェードします。**状態は `SetHighlight` が持ち、見た目はフック側**なので、サブクラスはフックだけをオーバーライドすれば済みます。`SetHighlight` は外部からも呼べます（「あるパス上の全ノードをハイライト」など）。
 - `OnNodeClicked(PointerEventData)` + `event Action<UINodeBase> Clicked` —— クリックコールバック（イベント購読、またはサブクラスでオーバーライドして SE / ダイアログ / ストーリーなどを発火）。
 - `OnSpawn()` / `OnDespawn()` —— `IPoolable` プールコールバック（`OnDespawn` → 自動 `OnUnbindData`。再利用時に古い状態が残らない）。
@@ -236,9 +247,9 @@ protected override void OnHighlightBegin(bool instant)
 |------------|--------|------|
 | `canvasGroup` | — | フェードを制御する `CanvasGroup`。空の場合は同じ GameObject から自動取得。 |
 | `fadeInDuration` / `fadeOutDuration` | 0.2 / 0.3 | フェードイン / アウトの長さ（秒）。 |
-| `nodeNameText` / `nodeDescText` / `iconImage` | — | **任意**の接続先：バインド時にそれぞれ `NodeData.nodeName.ResolveText()` / `nodeDesc.ResolveText()` / `uiIcon` で埋めます。未接続ならスキップ（デモのポップアップ文言は Unity Localization 側で駆動するため、3 つとも未接続）。 |
+| `nodeNameText` / `nodeDescText` / `iconImage` | — | **任意**の接続先：バインド時にそれぞれ `NodeData.nodeName.ResolveText()` / `UINodeTreeWindow.ResolveNodeDescText(node)`（状態タグごとの説明、1.10.0 以降）/ `uiIcon` で埋めます。未接続ならスキップ（デモのポップアップ文言は Unity Localization 側で駆動するため、3 つとも未接続）。 |
 
-**主な API**：`Bind(NodeData, NodeTypeData)` / `Unbind()`（`virtual`。オーバーライド時は必ず `base` を呼ぶこと）、`Show(bool instant = false)` / `Hide(bool instant = false)`（**非仮想**）、読み取り専用の `BoundNode` / `BoundType` / `Rect` / `IsVisible` / `IsRecyclable`。
+**主な API**：`Bind(NodeData, NodeTypeData)` / `Unbind()`（`virtual`。オーバーライド時は必ず `base` を呼ぶこと）、`Show(bool instant = false)` / `Hide(bool instant = false)`（**非仮想**）、読み取り専用の `BoundNode` / `BoundType` / `Rect` / `IsVisible` / `IsRecyclable` / `OwnerWindow`（所属ウィンドウ。プールから取り出す際にウィンドウが注入、1.10.0 以降）。
 
 **オーバーライド可能なフック**：`OnShowBegin(bool instant)` / `OnHideBegin(bool instant)`（`protected virtual`）—— 基底実装は `canvasGroup` の alpha を 1 / 0 へ補間します。スケールイン、スライドなど独自の出現表現に差し替え可能です。`instant` に関する注意は `UINodeBase` のハイライトフックと同じです。
 
@@ -260,7 +271,7 @@ protected override void OnHighlightBegin(bool instant)
 - **オフセットはズームに比例します**（1.7.3 以降）：`infoPanelOffset` は**ズーム 100% のときの値**です。オフセットはノードコンテナ空間で加算してからレイヤー空間へ換算しており、コンテナの `localScale` こそが現在の倍率なので、縮小するとポップアップも小さくなったノードへ寄っていき、遠くに取り残されません。
 - ポップアップ**自身のサイズ**はズームに追従しません：ポップアップはズームの連鎖の外にあるレイヤー上に置かれているためです。これは意図的な仕様です —— ポップアップは読ませるものであり、読めなくなるまで縮むべきではないからです。
 
-**説明が空ならポップアップしない**：ウィンドウはプールからインスタンスを取得する**前**にノードの `nodeDesc` を解決し（`ResolveText()`）、空または空白のみの場合は何も表示せず、インスタンスも生成しません —— 中身のない枠は情報を与えず、下のノードを隠すだけだからです。⚠ 判定は **`nodeDesc` のみ**を見ます：ポップアップの文言がそれ以外（デモのように `LocalizeStringEvent` の固定テキスト）から来る場合でも、ノードの `nodeDesc` を入力しないと表示されません。
+**説明が空ならポップアップしない**：ウィンドウはプールからインスタンスを取得する**前**にノードの現在の説明を解決し（`ResolveNodeDescText`：状態タグごとの説明、どれもなければ `nodeDesc`）、空または空白のみの場合は何も表示せず、インスタンスも生成しません —— 中身のない枠は情報を与えず、下のノードを隠すだけだからです。あるタグにだけ説明を書き `nodeDesc` を空にすれば、「そのタグが付くまでポップアップしない」になります（1.10.0 以降）。⚠ 判定は**説明のみ**を見ます：ポップアップの文言がそれ以外（デモのように `LocalizeStringEvent` の固定テキスト）から来る場合でも、ノードの説明を入力しないと表示されません。
 
 **複数同時表示**：ポップアップは `nodeId` で索引されるため、複数ノードに対して同時に `ShowNodeInfoPanel` できます。`Hide` はフェードアウトを開始するだけでプールへは戻さず、ウィンドウが `LateUpdate` で `IsRecyclable` をポーリングして回収します —— したがってフェードアウト中に再びホバーしても同じインスタンスを再利用してフェードインし直すため、ちらつきません。
 
@@ -291,12 +302,12 @@ protected override void OnHighlightBegin(bool instant)
 
 - **`NodeTreeEditorWindow`**（`EditorWindow`、IMGUI + GL）：3 カラムレイアウト —— 左：**ノードタイプ / タグ管理**（左側の切替タブは「ノードタイプ / タグ」。旧「条件タイプ」タブは削除済み）、中央：**キャンバス**（ノードのドラッグ / ズーム / パン / 接続）、右：**ノードプロパティパネル**。ノードの追加 / 削除、サブツリーの切り離し、自動レイアウトに対応。すべての変更は `Undo.RecordObject` + `EditorUtility.SetDirty` を通し、**Undo / Redo に完全対応しアセットを保存**します。キャンバスのパン / ズーム / 最後に開いた設定は `EditorPrefs` に永続化。
   - **「タグ」タブ**：上部の「タグ設定」区に**「Unlock 条件を自動書き込み」**トグルがあります（プロジェクト単位の設定。`ProjectSettings/NodeTreeEditorSettings.asset` に保存され、リポジトリ経由で共有）。オンのとき、キャンバスで「子ノードを追加 / 接続」すると、子ノードの `Unlock` ルールへ `NodeTree.NodeFinished(target = 親 ID)` 条件が自動で書き込まれます。
-  - **右のノードプロパティパネル**：各タグごとに、Toolkit の `ConditionExpression` インライン描画器でそのタグの付与条件を編集できます（`NodeData.tagRules` の各ルールを `NodeTreeData.tags` 語彙に沿って表示）。
+  - **右のノードプロパティパネル**：各タグごとに、Toolkit の `ConditionExpression` インライン描画器でそのタグの付与条件を編集できます（`NodeData.tagRules` の各ルールを `NodeTreeData.tags` 語彙に沿って表示）。各条件の下には「付いている間の説明」欄があります（1.10.0 以降、ローカライズ選択器付き）。下の「ノード説明（既定）」は、付いているタグにどれも説明がないときのフォールバックです。
   - **ビューポート操作**：ホイールは**カーソル位置を中心にズーム**、キャンバスの平行移動は**マウス中ボタンドラッグ**で行います。キャンバス下部には**常駐の操作説明バー**（黒地・半透明、白文字）を表示します。
   - **キャンバス空白部の右クリックメニュー**：ビューポートをリセット / すべてのノードを表示（全体が収まるようズーム）/ 開始ノードへ移動 / ここに新規ノードを作成（カーソル位置に配置。Undo 可）/ 自動レイアウト / グリッド吸着の切り替え。
   - **複数選択とバッチ編集（1.4.0 以降）**：
     - **矩形選択**：キャンバスの空白部で左ボタンを押しながらドラッグすると矩形選択（接触した時点で選択）。`Shift` で追加選択、`Ctrl` で選択反転。ドラッグ中は「離した後の選択結果」をそのままハイライト表示し、`Esc` で取り消せます。ノードのクリックでも同じ `Shift` / `Ctrl` 修飾が使えます。
-    - **バッチ編集パネル**：2 つ以上を選択すると右パネルがバッチ表示に切り替わります。ノードタイプ / 備考 / 中央アイコン / キャンバス座標はフィールドごとに変更検査したうえで選択中の全ノードへ書き込み、値が異なる場合は `—` を表示。座標は X / Y の独立フィールドに分かれており、片方の軸に入力するとその軸で**整列**します。ノード名 / 説明と**共通**のカスタム属性（`(id, 型, 配列, 列挙型)` でノードタイプ schema の積集合を求める）は代表ノードを雛形として伝播します。状態タグ条件は代表ノードの条件を表示し「選択中すべてに適用」ボタンを備えますが、**自動では伝播しません**。ブロック全体が 1 回の Ctrl+Z で戻せます。
+    - **バッチ編集パネル**：2 つ以上を選択すると右パネルがバッチ表示に切り替わります。ノードタイプ / 備考 / 中央アイコン / キャンバス座標はフィールドごとに変更検査したうえで選択中の全ノードへ書き込み、値が異なる場合は `—` を表示。座標は X / Y の独立フィールドに分かれており、片方の軸に入力するとその軸で**整列**します。ノード名 / 説明と**共通**のカスタム属性（`(id, 型, 配列, 列挙型)` でノードタイプ schema の積集合を求める）は代表ノードを雛形として伝播します。状態タグ条件は代表ノードの条件を表示し「選択中すべてに適用」ボタンを備えますが、**自動では伝播しません**（タグごとの説明はバッチパネルにはなく、ノードごとに編集します）。ブロック全体が 1 回の Ctrl+Z で戻せます。
     - **バッチドラッグ**：選択中のいずれかをドラッグすると、全選択ノードが同じ変位で一緒に移動します（グリッド吸着は主ドラッグノードで一度だけ計算するため、相対レイアウトが崩れません）。
     - **バッチ削除**：`Delete` キーまたは右クリックメニューで選択中すべてを削除。確認も Undo も 1 回のみで、生き残った子孫は元の順序のまま最も近い生存祖先へ引き上げられます。
     - **整列 / 分布**：ツールバーに 左 / 水平中央 / 右、上 / 垂直中央 / 下 の整列と、水平 / 垂直の等間隔分布を追加。いずれも**ノード中心**基準で計算します。キャンバスの Y 軸は上向きのため「上揃え」は y の**最大値**を取ります。等間隔分布は両端を固定し、中間を均等配置します。

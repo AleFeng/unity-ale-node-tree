@@ -6,6 +6,37 @@
 
 > 迁移说明（2026-07-28）：插件位置由 `Assets/Plugins/Ale Node Tree` 迁移至内嵌 UPM 包 `Packages/com.ale.nodetree`；程序集 `Ale.NodeTree.Runtime` / `Ale.NodeTree.Editor`、命名空间 `Ale.NodeTree.*` 保持不变。所有资产按 GUID 引用，场景 / 预制体 / 配置资产不受影响。
 
+## [1.10.0] - 2026-12-02
+
+节点描述可按状态标签单独配置：每个节点能为每个状态标签另写一段描述，节点挂着该标签时显示它，都没写时仍用节点描述。
+
+### 新增
+
+- **`NodeTagRule.description`**（`AttributeValue`(Text)：纯文本 + 可选本地化引用，默认空）：节点挂着该标签时显示的描述。Node Tree Editor 的节点属性面板里，每个标签的条件下面多了一栏「挂上时的描述」，带本地化选择器。
+
+- **`NodeData.ResolveDescText(NodeTreeData config, INodeTreeStateSource state)`**：取节点此刻该显示的描述文本。规则：
+
+  - 按标签词表 `NodeTreeData.tags` **从后往前**，第一个「节点挂着、且本节点为它写了描述」的标签胜出 —— 即**词表靠后的优先**。内置的 `Unlock` 排在 `Finished` 之前，读完的节点便显示 `Finished` 的描述；要换优先顺序，在「标签」页签里拖动标签即可。
+  - 只写了空白的描述算没写，轮到下一个标签（与「描述为空不弹」的判据一致）。
+  - 都没有时用 `nodeDesc`；`config` 或 `state` 为 `null` 时也直接用 `nodeDesc`。
+
+- **`UINodeTreeWindow.ResolveNodeDescText(NodeData node)`**：上一条的窗口版，状态源取 `NodeTreeSaveDataManager.Instance`。节点上的描述文字、信息弹窗、「描述为空不弹」三处共用这一个入口。
+
+- **`UINodeInfoPanel.OwnerWindow`**：所属窗口，由窗口取出弹窗实例时注入（与 `UINodeBase.OwnerWindow` 同一做法），`Bind` 经它按标签取描述。
+
+### 变更
+
+- **描述改为按状态标签取**：`UINodeBase` 与 `UINodeInfoPanel` 的 `nodeDescText`、窗口「描述为空不弹」的判据，原先直接读 `nodeDesc`，现在都读 `ResolveNodeDescText`。没给任何标签写描述的节点，表现与以前完全一样。
+- 节点属性面板：「状态标签条件」改名「状态标签条件与描述」；「节点描述」显示为「节点描述（默认）」，表明它是各标签都没写时的回退。
+
+### 说明
+
+- **「挂上某标签前不弹窗」不必再写代码**：只给那个标签写描述、`nodeDesc` 留空，节点没挂该标签时就没有描述，弹窗自然不弹。例如剧情回顾里「没读过的节点不剧透」：描述写在「读过」标签下即可。原先的做法（子类重写 `ShowInfoPanel` 附加条件）照样可用。
+- **旧资产无需迁移**：已有资产的标签规则读进来时 `description` 是空的 Text 值，回退到 `nodeDesc`，行为不变，资产也不会因此被标脏。
+- **节点上的描述文字在绑定时取一次**：窗口开着时标签变了，节点上的文字要等下次绑定（滚出视口再滚回，或重新 `InitTree`）才更新；信息弹窗每次弹出时现取，不受影响。
+- **批量编辑面板不含标签描述**：描述通常逐节点各写各的，批量设成同一段的用处不大。
+- 插件工程新增编辑器测试 `Assets/Tests/NodeDescByTagTests.cs`（程序集 `Ale.NodeTree.Tests`，6 条）：回退节点描述、单标签、多标签按词表优先、空白描述不覆盖、`nodeDesc` 留空时未挂标签无描述、缺状态源时回退。
+
 ## [1.9.0] - 2026-12-02
 
 Node Tree Editor 显示配置的保存状态：工具栏新增「已保存 / 未保存」与「保存」按钮，有未保存修改时关窗口前会询问是否保存。
