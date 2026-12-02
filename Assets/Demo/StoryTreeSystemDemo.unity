@@ -706,11 +706,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6165292323255466252, guid: 7fd769894d47fc040b63f78dbd1ea761, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 8.50025
+      value: 8.500793
       objectReference: {fileID: 0}
     - target: {fileID: 6165292323255466252, guid: 7fd769894d47fc040b63f78dbd1ea761, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: -8.500671
+      value: -8.500427
       objectReference: {fileID: 0}
     - target: {fileID: 6182947511551611420, guid: 7fd769894d47fc040b63f78dbd1ea761, type: 3}
       propertyPath: m_Name

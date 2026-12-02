@@ -82,6 +82,7 @@ namespace Ale.NodeTree.Editor
             "「前置节点已完成（NodeTree.NodeFinished）」条件；关闭后则不自动写入，需手动配置。" +
             "（项目级设置，记录于 ProjectSettings/NodeTreeEditorSettings.asset，随版本库共享）");
         private GUIStyle _snapStyle;
+        private GUIStyle _saveStateStyle; // 工具栏「已保存/未保存」文字样式（颜色随状态切换）
         private GUIContent _gridGroupLabel; // 工具栏「网格：」分组标签（缓存，避免每帧重建）
         private GUIStyle _warnLabelStyle;
         private GUIStyle _duplicateLabelStyle;
@@ -146,6 +147,8 @@ namespace Ale.NodeTree.Editor
             wantsMouseMove = true;            // 鼠标移动时触发事件，用于连线悬停检测
             wantsMouseEnterLeaveWindow = true; // 需要 MouseLeaveWindow 事件：鼠标拖出窗口时兜底结束框选/拖拽（默认关闭则该事件不会送达 OnGUI）
             Undo.undoRedoPerformed += OnUndoRedoPerformed;
+            saveChangesMessage = "节点树配置有未保存的修改，是否保存？\n" +
+                                 "选择「不保存」只关闭窗口，修改仍留在内存中，之后保存项目时仍会写入磁盘。";
 
             // 恢复上次打开的配置
             string path = EditorPrefs.GetString(PrefKeyConfigPath, "");
@@ -280,6 +283,13 @@ namespace Ale.NodeTree.Editor
             if (rescanDuplicates) _needDuplicateCheck = true; // 仅结构/ID 可能变化时重扫重名；纯位置变化（拖拽）不需
             EditorUtility.SetDirty(_config);
             // AssetDatabase.SaveAssets() 太频繁会卡顿，改为实时 SetDirty，Unity 自动在适当时机写盘
+        }
+
+        /// <summary>关窗口/退出编辑器时，Unity「未保存修改」弹框中点「保存」的回调：写盘后由基类清除未保存标记。</summary>
+        public override void SaveChanges()
+        {
+            if (_config) AssetDatabase.SaveAssetIfDirty(_config);
+            base.SaveChanges();
         }
 
         // ── AttributeFieldDrawer 绘制上下文（供节点名/描述、节点自定义属性 AttributeValue 使用）──
@@ -488,6 +498,19 @@ namespace Ale.NodeTree.Editor
                             AssetDatabase.GetAssetPath(_config));
                         RebuildLists();
                     }
+                }
+
+                // 保存状态：直接读 Unity 的资产脏标记，Ctrl+S / Save Project 等外部保存也能同步；恒定绘制保持控件数一致
+                bool dirty = _config && EditorUtility.IsDirty(_config);
+                // 同步到窗口：标签页标题显示 *，关窗口/退出编辑器前 Unity 弹框询问保存（见 SaveChanges）
+                if (hasUnsavedChanges != dirty) hasUnsavedChanges = dirty;
+                var saveStateStyle = _saveStateStyle ??= new GUIStyle(EditorStyles.label);
+                saveStateStyle.normal.textColor = dirty ? new Color(1f, 0.75f, 0.2f) : new Color(0.5f, 0.5f, 0.5f);
+                GUILayout.Label(!_config ? "" : dirty ? "未保存" : "已保存", saveStateStyle, GUILayout.Width(40f));
+                using (new EditorGUI.DisabledScope(!dirty))
+                {
+                    if (GUILayout.Button("保存", GUILayout.Width(42f)))
+                        AssetDatabase.SaveAssetIfDirty(_config);
                 }
 
                 GUILayout.Space(12f);
