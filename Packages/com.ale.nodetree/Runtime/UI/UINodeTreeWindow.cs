@@ -810,6 +810,7 @@ namespace Ale.NodeTree.Runtime
                     ToolkitPool.Despawn(clone);
                     return null;
                 }
+                panel.OwnerWindow = this; // Bind 要经窗口按标签取描述，见 ResolveNodeDescText
                 _activeInfoPanels.Add(panel);
             }
 
@@ -910,24 +911,29 @@ namespace Ale.NodeTree.Runtime
         }
 
         /// <summary>
+        /// 节点此刻该显示的描述文本：按节点挂着的状态标签选（标签规则里写的描述优先，
+        /// 都没写时用 <see cref="NodeData.nodeDesc"/>），规则见 <see cref="NodeData.ResolveDescText"/>。
+        /// 节点上的描述文字、信息弹窗与「描述为空不弹」三处共用这一个入口。
+        /// </summary>
+        public string ResolveNodeDescText(NodeData node)
+            => node != null ? node.ResolveDescText(config, NodeTreeSaveDataManager.Instance) : string.Empty;
+
+        /// <summary>
         /// 节点是否有可显示的描述文本。<see cref="ShowNodeInfoPanel"/> 在取用实例<b>之前</b>调用，
         /// 为 false 就完全不弹（不占池、不建实例）。
         ///
-        /// <para>取 <see cref="NodeData.nodeDesc"/> 经 <c>ResolveText()</c> 的结果 —— 启用 toolkit 本地化时
-        /// 是当前语言的译文，否则是纯文本 fallback；两者皆空时它返回空串。</para>
+        /// <para>取 <see cref="ResolveNodeDescText"/> 的结果 —— 按节点挂着的状态标签选出的描述，
+        /// 启用 toolkit 本地化时是当前语言的译文，否则是纯文本 fallback。
+        /// 所以只给某个标签写描述、<c>nodeDesc</c> 留空，就能做到「挂上该标签前不弹」（如未读的剧情节点）。</para>
         ///
         /// <para>纯空白（全是空格 / 换行）与空串<b>同等对待</b>：它们在观感上没有区别，却同样会弹出一个
         /// 只有内边距的空框。</para>
         ///
-        /// <para>⚠ 判据只看 <c>nodeDesc</c>。若弹窗的文案<b>不是</b>由它驱动（例如挂
-        /// <c>LocalizeStringEvent</c> 显示固定文本），那么节点的 <c>nodeDesc</c> 仍需填写，否则一律不弹。</para>
+        /// <para>⚠ 判据只看描述。若弹窗的文案<b>不是</b>由它驱动（例如挂
+        /// <c>LocalizeStringEvent</c> 显示固定文本），那么节点的描述仍需填写，否则一律不弹。</para>
         /// </summary>
-        private static bool HasInfoPanelText(NodeData node)
-        {
-            if (node == null || node.nodeDesc == null) return false;
-
-            return !string.IsNullOrWhiteSpace(node.nodeDesc.ResolveText());
-        }
+        private bool HasInfoPanelText(NodeData node)
+            => node != null && !string.IsNullOrWhiteSpace(ResolveNodeDescText(node));
 
         /// <summary>在激活弹窗中按节点 ID 查找；没有则返回 null。数量极少，顺序查找即可。</summary>
         private UINodeInfoPanel FindInfoPanel(string nodeId)

@@ -29,7 +29,8 @@ namespace Ale.NodeTree.Runtime
         public Sprite uiIcon;
         [Tooltip("节点名称: AttributeValue(Text)，纯文本 fallback + 可选本地化引用；启用 toolkit 本地化(ATK_LOCALIZATION)时 ResolveText 优先取多语文本。")]
         public AttributeValue nodeName = new AttributeValue(EFieldType.Text);
-        [Tooltip("节点描述: AttributeValue(Text)，纯文本 fallback + 可选本地化引用；启用 toolkit 本地化(ATK_LOCALIZATION)时 ResolveText 优先取多语文本。")]
+        [Tooltip("节点描述: AttributeValue(Text)，纯文本 fallback + 可选本地化引用；启用 toolkit 本地化(ATK_LOCALIZATION)时 ResolveText 优先取多语文本。" +
+                 "节点挂着的状态标签若在 tagRules 里写了描述，显示那一段，本字段只在都没写时用（见 ResolveDescText）。")]
         public AttributeValue nodeDesc = new AttributeValue(EFieldType.Text);
         [Tooltip("节点位置: 决定节点在编辑器画布中的位置（像素坐标）")]
         public Vector2 position;
@@ -102,6 +103,29 @@ namespace Ale.NodeTree.Runtime
             foreach (var r in tagRules)
                 if (r != null && r.tagName == tagName) return r;
             return null;
+        }
+
+        /// <summary>
+        /// 本节点此刻该显示的描述（已解析为文本）：按标签词表 <see cref="NodeTreeData.tags"/> <b>从后往前</b>，
+        /// 第一个「节点挂着、且本节点为它写了描述」的标签胜出；都没有则用 <see cref="nodeDesc"/>。
+        /// <para>词表靠后的优先：内置的 Unlock 排在 Finished 之前，读完的节点便显示 Finished 的描述。
+        /// 只写了空白的描述算没写，与「描述为空不弹窗」的判据一致。</para>
+        /// </summary>
+        /// <param name="config">节点所属的 NodeTreeData（取标签顺序）；为 null 时直接用 nodeDesc。</param>
+        /// <param name="state">标签状态源（运行时一般是 <see cref="NodeTreeSaveDataManager.Instance"/>）；为 null 时直接用 nodeDesc。</param>
+        public string ResolveDescText(NodeTreeData config, INodeTreeStateSource state)
+        {
+            if (config != null && config.tags != null && state != null)
+            {
+                for (int i = config.tags.Count - 1; i >= 0; i--)
+                {
+                    var tag = config.tags[i];
+                    if (tag == null || !state.HasTag(nodeId, tag.tagName)) continue;
+                    var text = GetTagRule(tag.tagName)?.description?.ResolveText();
+                    if (!string.IsNullOrWhiteSpace(text)) return text;
+                }
+            }
+            return nodeDesc != null ? nodeDesc.ResolveText() : string.Empty;
         }
 
         private static bool TagExists(List<NodeTagData> tags, string tagName)

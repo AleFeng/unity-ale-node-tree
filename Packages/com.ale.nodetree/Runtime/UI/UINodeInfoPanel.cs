@@ -38,7 +38,7 @@ namespace Ale.NodeTree.Runtime
         [Header("内容（可选接线）")]
         [Tooltip("节点名称文本，绑定时用 NodeData.nodeName.ResolveText() 填充；不接线则跳过。")]
         [SerializeField] protected TMP_Text nodeNameText;
-        [Tooltip("节点描述文本，绑定时用 NodeData.nodeDesc.ResolveText() 填充；不接线则跳过。")]
+        [Tooltip("节点描述文本，绑定时按节点挂着的状态标签取描述（见 UINodeTreeWindow.ResolveNodeDescText）；不接线则跳过。")]
         [SerializeField] protected TMP_Text nodeDescText;
         [Tooltip("节点图标，绑定时取 NodeData.uiIcon 并按有无图标切换 enabled；不接线则跳过。")]
         [SerializeField] protected Image iconImage;
@@ -50,6 +50,12 @@ namespace Ale.NodeTree.Runtime
 
         /// <summary>当前绑定的节点类型定义，未绑定时为 null。</summary>
         public NodeTypeData BoundType { get; private set; }
+
+        /// <summary>
+        /// 所属节点树窗口。由 <see cref="UINodeTreeWindow"/> 取出实例时注入，<see cref="Bind"/> 经它按状态标签取描述。
+        /// 弹窗池归窗口独有，实例不会换主人，故不在归还时清空。
+        /// </summary>
+        public UINodeTreeWindow OwnerWindow { get; internal set; }
 
         /// <summary>本弹窗的 RectTransform（Awake 缓存）。挂在非 UI 物体上时为 null。</summary>
         public RectTransform Rect { get; private set; }
@@ -116,7 +122,7 @@ namespace Ale.NodeTree.Runtime
             if (nodeNameText)
                 nodeNameText.text = node.nodeName != null ? node.nodeName.ResolveText() : string.Empty;
             if (nodeDescText)
-                nodeDescText.text = node.nodeDesc != null ? node.nodeDesc.ResolveText() : string.Empty;
+                nodeDescText.text = OwnerWindow ? OwnerWindow.ResolveNodeDescText(node) : node.ResolveDescText(null, null);
 
             if (iconImage)
             {

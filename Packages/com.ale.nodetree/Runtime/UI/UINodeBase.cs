@@ -28,7 +28,7 @@ namespace Ale.NodeTree.Runtime
         [Header("节点文本")]
         [Tooltip("节点名称文本组件，绑定时用 NodeData.nodeName.ResolveText() 填充；为空则跳过。")]
         [SerializeField] protected TMP_Text nodeNameText;
-        [Tooltip("节点描述文本组件，绑定时用 NodeData.nodeDesc.ResolveText() 填充；为空则跳过。")]
+        [Tooltip("节点描述文本组件，绑定时按节点挂着的状态标签取描述（见 UINodeTreeWindow.ResolveNodeDescText）；为空则跳过。")]
         [SerializeField] protected TMP_Text nodeDescText;
 
         /// <summary>当前绑定的节点实例数据，未绑定时为 null。</summary>
@@ -58,11 +58,12 @@ namespace Ale.NodeTree.Runtime
                     iconImage.sprite  = hasIcon ? data.uiIcon : null;
                 }
 
-                // 节点名称 / 描述：用 AttributeValue.Text 解析（启用 toolkit 本地化时取多语文本，否则纯文本 fallback）
+                // 节点名称 / 描述：用 AttributeValue.Text 解析（启用 toolkit 本地化时取多语文本，否则纯文本 fallback）；
+                // 描述按节点挂着的状态标签选，绑定时取一次（标签之后再变，要等下次绑定才刷新）
                 if (nodeNameText)
                     nodeNameText.text = data.nodeName != null ? data.nodeName.ResolveText() : string.Empty;
                 if (nodeDescText)
-                    nodeDescText.text = data.nodeDesc != null ? data.nodeDesc.ResolveText() : string.Empty;
+                    nodeDescText.text = OwnerWindow ? OwnerWindow.ResolveNodeDescText(data) : data.ResolveDescText(null, null);
             }
             
             // 重置高亮：首次从预制体实例化出来时，它的视觉状态取自序列化值，

@@ -1182,7 +1182,8 @@ namespace Ale.NodeTree.Editor
             // 用 toolkit AttributeFieldDrawer 绘制（含原生本地化选择器）；Undo / 标脏经 AttrCtx。
             AttributeFieldDrawer.Draw(AttrCtx, "节点名称", node.nodeName, null);
             EditorGUILayout.Space(2f);
-            AttributeFieldDrawer.Draw(AttrCtx, "节点描述", node.nodeDesc, null);
+            // 节点挂着的状态标签写了描述时显示那段，这里是都没写时的默认（见 NodeData.ResolveDescText）
+            AttributeFieldDrawer.Draw(AttrCtx, "节点描述（默认）", node.nodeDesc, null);
             EditorGUILayout.Space(4f);
 
             // position：节点在编辑器画布中的位置（像素坐标）
@@ -1243,13 +1244,14 @@ namespace Ale.NodeTree.Editor
         }
 
         /// <summary>
-        /// 绘制节点的「状态标签条件」：先按标签词表同步 tagRules，再对每个标签用 Toolkit 的
-        /// ConditionExpression 内联绘制器（PropertyDrawer）编辑其挂载条件。
-        /// 经 SerializedObject 桥读写（Update → PropertyField → ApplyModifiedProperties），Undo/脏标记自动处理。
+        /// 绘制节点的「状态标签条件与描述」：先按标签词表同步 tagRules，再对每个标签用 Toolkit 的
+        /// ConditionExpression 内联绘制器（PropertyDrawer）编辑其挂载条件，下面跟一栏「挂上时的描述」。
+        /// 条件经 SerializedObject 桥读写（Update → PropertyField → ApplyModifiedProperties），
+        /// 描述经 AttrCtx（与节点名称 / 描述同一套），Undo/脏标记各自处理。
         /// </summary>
         private void DrawNodeTagRules(NodeData node)
         {
-            EditorGUILayout.LabelField("状态标签条件", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("状态标签条件与描述", EditorStyles.boldLabel);
 
             // 按标签词表同步该节点的标签规则（补新增 / 删移除）；任一变化（含计数中性的标签重命名）都落盘
             if (node.RebuildTagRules(_config)) MarkDirty();
@@ -1282,6 +1284,13 @@ namespace Ale.NodeTree.Editor
                 if (condProp == null) continue;
                 _tagRuleLabel.text = $"标签「{rule.tagName}」{autoHint}";
                 EditorGUILayout.PropertyField(condProp, _tagRuleLabel, true);
+
+                // 描述经 AttrCtx 直写对象（与「节点描述」同一套绘制，含本地化选择器）。
+                // 先把条件的改动落回对象、画完再同步回 SO，两条写路径才不会互相覆盖。
+                so.ApplyModifiedProperties();
+                using (new EditorGUI.IndentLevelScope())
+                    AttributeFieldDrawer.Draw(AttrCtx, "挂上时的描述", rule.description, null);
+                so.Update();
                 EditorGUILayout.Space(2f);
             }
 
