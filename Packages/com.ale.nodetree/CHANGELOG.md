@@ -6,6 +6,18 @@
 
 > 迁移说明（2026-07-28）：插件位置由 `Assets/Plugins/Ale Node Tree` 迁移至内嵌 UPM 包 `Packages/com.ale.nodetree`；程序集 `Ale.NodeTree.Runtime` / `Ale.NodeTree.Editor`、命名空间 `Ale.NodeTree.*` 保持不变。所有资产按 GUID 引用，场景 / 预制体 / 配置资产不受影响。
 
+## [1.10.1] - 2026-12-14
+
+滚动背景在非 1 倍画布缩放下铺不满屏幕。
+
+### 修复
+
+- **`UIScrollingBackground` 的 Screen 视口改为用到时再找根画布**，并在换父级时（`OnTransformParentChanged`）作废缓存。
+
+  此前根 `Canvas` 只在 `Awake` 里取一次。UI 框架常先 `Instantiate(prefab)`、再挂到画布下，`Awake` 时找不到画布，缓存为空、缩放按 1 算，背景尺寸就等于屏幕像素数：屏幕恰为参考分辨率（scaleFactor = 1）时看不出来，改成别的分辨率（如参考 1920×1080、屏幕 1280×720）背景只剩 2/3 大，四周露底。
+
+- 插件工程新增编辑器测试 `Assets/Tests/ScrollingBackgroundViewportTests.cs`（1 条）：先在画布外 `Awake`、再挂到 scaleFactor = 2 的画布下，视口为屏幕尺寸的一半。
+
 ## [1.10.0] - 2026-12-02
 
 节点描述可按状态标签单独配置：每个节点能为每个状态标签另写一段描述，节点挂着该标签时显示它，都没写时仍用节点描述。

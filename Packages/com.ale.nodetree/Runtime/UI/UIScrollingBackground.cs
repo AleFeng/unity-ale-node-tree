@@ -188,8 +188,6 @@ namespace Ale.NodeTree.Runtime
         {
             if (!image) image = GetComponentInChildren<RawImage>(true);
             CaptureTileSize();
-            var parentCanvas = GetComponentInParent<Canvas>();
-            _canvas = parentCanvas ? parentCanvas.rootCanvas : null;
 
             if (image && image.texture && image.texture.wrapMode != TextureWrapMode.Repeat)
                 Debug.LogWarning(
@@ -237,6 +235,9 @@ namespace Ale.NodeTree.Runtime
             }
         }
 
+        // 换了父级（含 UI 框架先 Instantiate、再挂到画布下）：作废根 Canvas 缓存，用到时重找
+        private void OnTransformParentChanged() => _canvas = null;
+
         private void OnRectTransformDimensionsChange()
         {
             // Screen 模式改自身 sizeDelta 由模式判断挡住；_inRefit 兜底防递归。
@@ -273,6 +274,12 @@ namespace Ale.NodeTree.Runtime
         {
             if (viewportMode == EViewportMode.Screen)
             {
+                // 不在 Awake 里取：那时可能还没挂到画布下，取空后缩放按 1 算，背景只有屏幕像素那么大
+                if (!_canvas)
+                {
+                    var parentCanvas = GetComponentInParent<Canvas>();
+                    _canvas = parentCanvas ? parentCanvas.rootCanvas : null;
+                }
                 float scale = _canvas ? _canvas.scaleFactor : 1f;
                 if (scale <= 0f) scale = 1f;
                 return new Vector2(Screen.width / scale, Screen.height / scale);
